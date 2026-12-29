@@ -1,8 +1,27 @@
 //@ttriple="arm64-apple-macosx26.0.0";
 @ttriple="x86_64-unknown-linux-gnu";
 
-safe extern system(str cmd) i32;
-safe extern exit(i32 exitcode) i32;
+nomd void* NULL = (void*) 0;
+
+opaque FILE;
+extern stdout FILE*;
+extern stdin FILE*;
+extern stderr FILE*;
+
+extern snprintf(void* buffer, usize size, str format,) i32;
+safe extern exit(i32 code) void;
+safe extern printf(str character_stream,) i32;
+safe extern fflush(FILE* file) void;
+safe extern fputs(str string, FILE* stream) i32;
+extern realloc(void* ptr, i64 size) void*;
+extern strdup(void* s) str;
+extern fgetc(FILE* stream) i32;
+safe extern tolower(i32 c) i32;
+safe extern system(str s) i32;
+extern nanosleep(void* req, void* rem) i32;
+extern geteuid() i32;
+
+extern getenv(str name) borrowed str;
 
 main(i32 argc, str* argv) i32 {
     system(`
