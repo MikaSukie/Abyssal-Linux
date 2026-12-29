@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = etc/os-release
+Target = usr/lib/os-release
+
+[Action]
+Description = Restoring Abyssal...
+When = PostTransaction
+Exec = /usr/local/bin/abyssal-restrap
