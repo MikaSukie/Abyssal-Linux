@@ -5,6 +5,7 @@
 *.tar.gz
 *.box
 *.wsl
+*.sh
 xbps-cache
 xbps-cachedir*
 stamps*
