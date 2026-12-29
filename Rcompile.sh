@@ -1,0 +1,1 @@
+clear && clear && ./rosaline BUILDAUTO.ros -o buildauto.ll && clang buildauto.ll -o buildauto && chmod +x buildauto && ./buildauto && rm buildauto.ll buildauto
