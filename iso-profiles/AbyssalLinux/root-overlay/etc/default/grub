@@ -35,8 +35,8 @@ GRUB_DISABLE_RECOVERY="true"
 
 # Uncomment and set to the desired menu colors.  Used by normal and wallpaper 
 # modes only.  Entries specified as foreground/background.
-export GRUB_COLOR_NORMAL="light-blue/black"
-export GRUB_COLOR_HIGHLIGHT="light-cyan/blue"
+export GRUB_COLOR_NORMAL="light-magenta/black"
+export GRUB_COLOR_HIGHLIGHT="white/magenta"
 
 # Uncomment one of them for the gfx desired, a image background or a gfxtheme
 #GRUB_BACKGROUND="/path/to/wallpaper"
