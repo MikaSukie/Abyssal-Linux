@@ -1,11 +1,12 @@
-@ttriple="arm64-apple-macosx26.0.0";
+//@ttriple="arm64-apple-macosx26.0.0";
+@ttriple="x86_64-unknown-linux-gnu";
 
 safe extern system(str cmd) i32;
 safe extern exit(i32 exitcode) i32;
 
 main(i32 argc, str* argv) i32 {
     system(`
-    ./mklive.sh -T "Abyssal Linux" -I overlay -p "NetworkManager dbus" -S "NetworkManager dbus" -o abyssal.iso
+    cd void-mklive && ./mklive.sh -T "Abyssal Linux" -I overlay -p "NetworkManager dbus" -S "NetworkManager dbus" -o abyssal.iso
     `);
     return 0;
 }
