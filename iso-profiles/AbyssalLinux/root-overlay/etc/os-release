@@ -1,0 +1,7 @@
+NAME="Abyssal Linux"
+PRETTY_NAME="Abyssal Linux"
+ID=abyssal
+ID_LIKE="artix arch"
+BUILD_ID=rolling
+ANSI_COLOR="1;35"
+LOGO=abyssal

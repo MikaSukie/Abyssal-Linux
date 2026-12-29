@@ -29,3 +29,116 @@ main(i32 argc, str* argv) i32 {
     `);
     return 0;
 }
+
+run_cmd(str command, str errormessage) void {
+    i64 ERRORED = run_command(command);
+
+    if ERRORED != 0 {
+        printf(errormessage);
+        exit(1);
+    }
+}
+
+run_command(str cmd) i64 {
+    if cmd == NULL {
+        return -1;
+    }
+
+    i32 status = system(cmd);
+
+    if status == -1 {
+        return -1;
+    }
+
+    if wifexited(status) {
+        return (i64)wexitstatus(status);
+    }
+
+    return -2;
+}
+
+wait(i64 millis) void {
+    if millis <= 0 {
+        return;
+    }
+
+    i64[2] ts;
+
+    ts[0] = millis / 1000;
+    ts[1] = (millis % 1000) * 1000000;
+
+    dint {
+        nanosleep(&ts[0], NULL);
+    }
+}
+
+input(str prompt) str {
+    if prompt != NULL {
+        fputs(prompt, stdout);
+        fflush(stdout);
+    }
+
+    str out;
+
+    dint {
+        i64 cap  = 128;
+        i64 size = 0;
+
+        char* buf = (char*) malloc(cap);
+        if buf == NULL {
+            return (str)(void*) 0;
+        }
+
+        i32 ch = fgetc(stdin);
+
+        while ch != -1 && ch != '\n' {
+            if size + 1 >= cap {
+                cap = cap * 2;
+
+                char* tmp = (char*) realloc(buf, cap);
+                if tmp == NULL {
+                    free(buf);
+                    return (str)(void*) 0;
+                }
+
+                buf = tmp;
+            }
+
+            buf[size] = (char) ch;
+            size = size + 1;
+            ch = fgetc(stdin);
+        }
+
+        buf[size] = '\0';
+        out = strdup(buf);
+        free(buf);
+    }
+
+    return out;
+}
+
+wifexited(i32 s) bool {
+    return (s & 0x7f) == 0;
+}
+
+wexitstatus(i32 s) i32 {
+    return (s >> 8) & 0xff;
+}
+
+eprint(str s) void {
+    if s != NULL {
+        fputs(s, stderr);
+    }
+}
+
+ansi(str s) void {
+    printf("\x1b[%s", s);
+}
+
+esc(str s) void {
+    printf("\x1b%s", s);
+}
+
+clear() void { ansi("3J"); ansi("2J"); home(); }
+home()  void { ansi("H");  }
+reset() void { ansi("0m"); }

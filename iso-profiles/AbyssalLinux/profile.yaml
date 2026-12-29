@@ -1,8 +1,8 @@
 ---
 
 live-session:
-  user: artix
-  password: artix
+  user: abyssal
+  password: abyssal
   autologin: true
   use-xlibre: false
   services:
@@ -12,6 +12,8 @@ live-session:
     - cupsd
     - metalog
     - NetworkManager
+    - git
+    - wget
   user-services:
     - dbus
 rootfs:
@@ -19,6 +21,7 @@ rootfs:
     - mkinitcpio-nfs-utils
     - squashfs-tools
     - artix-grub-live
+    - fastfetch
   packages-init:
     dinit:
       - dinit-user-spawn
