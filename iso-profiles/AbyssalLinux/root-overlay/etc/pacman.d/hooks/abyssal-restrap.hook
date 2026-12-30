@@ -1,5 +1,5 @@
 [Trigger]
-Operation = Install
+# Initial branding is copied by abyxstall after bootstrap.
 Operation = Upgrade
 Type = Path
 Target = etc/os-release

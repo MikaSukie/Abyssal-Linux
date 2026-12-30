@@ -24,10 +24,10 @@ extern geteuid() i32;
 extern getenv(str name) borrowed str;
 
 main(i32 argc, str* argv) i32 {
-    system("umount -R /mnt");
-    system("swapoff -a");
-    system("sed -i '/mirrors\.rit\.edu/d' /etc/pacman.d/mirrorlist");
-    
+    // Disk cleanup belongs to the selected target. Mirror changes are per transaction.
+    dint {
+        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
+    }
     print_logo();
     printf("       \033[38;5;117m~~~~  \033[38;5;183mThe distro for \033[38;5;213mBASED \033[38;5;207mpeople. \033[38;5;117m~~~~\033[0m\n");
 
@@ -71,26 +71,23 @@ tal(str s) str {
 }
 
 install() void {
-    dint {
-        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
-    }
-
     fflush(stdout);
     run_cmd("/usr/local/bin/abyssal-disks", "\nDisk selection failed. Exiting fatal.\n");
 
     bool audio = tal(input("Install audio (PipeWire)? [y/n] ")) == "y";
 
-    run_cmd("basestrap /mnt base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget", "\nBase install failed.\n");
+    run_cmd("/usr/local/bin/abyssal-packages bootstrap base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget", "\nBase install failed. Leave /mnt mounted and rerun sudo abyxstall to resume.\n");
     if audio {
-        if run_command("basestrap /mnt pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc") != 0 {
+        if run_command("/usr/local/bin/abyssal-packages bootstrap pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc") != 0 {
             printf("\nWarning: audio install failed. Continuing without audio.\n");
             audio = false;
         }
     }
-    run_cmd("fstabgen -U /mnt >> /mnt/etc/fstab", "\nfstab failed.\n");
+    run_cmd("/usr/local/bin/abyssal-disks fstab", "\nfstab failed.\n");
 
     configure_pacman();
     install_vulkan();
+    run_cmd("rm -f /run/abyssal-install/mounts", "\nCould not close package stage.\n");
 
     str hostname = input("Hostname (will be forced lowercase) (a-z, 0-9, -): ");
     hostname = tal(hostname);
@@ -273,7 +270,7 @@ configure_pacman() void {
 install_vulkan() void {
     printf("Installing Vulkan drivers...\n");
     fflush(stdout);
-    run_cmd("artix-chroot /mnt pacman -Syu --needed --noconfirm mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader vulkan-mesa-layers lib32-vulkan-mesa-layers", "\nVulkan install failed.\n");
+    run_cmd("/usr/local/bin/abyssal-packages target mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader vulkan-mesa-layers lib32-vulkan-mesa-layers", "\nVulkan install failed. Leave /mnt mounted and rerun sudo abyxstall to resume.\n");
 }
 
 wifexited(i32 s) bool {
