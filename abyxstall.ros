@@ -117,8 +117,8 @@ install() void {
         }
     }
 
-    run_cmd("for f in etc/pacman.d/hooks/abyssal-branding.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p /mnt/$(dirname $f) && cp -a /$f /mnt/$(dirname $f)/ || exit 1; done", "\nBranding copy failed.\n");
-    run_cmd("install -Dm755 /usr/local/bin/abyssal-branding /mnt/usr/local/bin/abyssal-branding && install -Dm755 /usr/local/bin/abyssal-nvidia /mnt/usr/local/bin/abyssal-nvidia && install -Dm644 /etc/os-release /mnt/etc/os-release", "\nScript copy failed.\n");
+    run_cmd("for f in etc/pacman.d/hooks/abyssal-restrap.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p /mnt/$(dirname $f) && cp -a /$f /mnt/$(dirname $f)/ || exit 1; done", "\nRestrap copy failed.\n");
+    run_cmd("install -Dm755 /usr/local/bin/abyssal-restrap /mnt/usr/local/bin/abyssal-restrap && install -Dm755 /usr/local/bin/abyssal-nvidia /mnt/usr/local/bin/abyssal-nvidia && install -Dm644 /etc/os-release /mnt/etc/os-release", "\nScript copy failed.\n");
 
     run_cmd("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub", "\nGRUB config failed.\n");
     run_cmd("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal", "\nBootloader failed.\n");
