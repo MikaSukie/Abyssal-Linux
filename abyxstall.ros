@@ -46,6 +46,10 @@ main(i32 argc, str* argv) i32 {
     return 0;
 }
 
+online() bool {
+    return run_command("nm-online -q -t 10") == 0;
+}
+
 install() void {
     dint {
         if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }

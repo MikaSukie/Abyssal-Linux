@@ -1,1 +1,1 @@
-clear && clear && ./rosaline BUILDAUTO.ros -o buildauto.ll && clang buildauto.ll -o buildauto && chmod +x buildauto && ./buildauto && rm buildauto.ll buildauto
+clear && clear && ./rosaline abyxstall.ros -o abyxstall.ll && clang abyxstall.ll -o abyxstall && chmod +x abyxstall && rm abyxstall.ll
