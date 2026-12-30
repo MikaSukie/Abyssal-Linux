@@ -82,7 +82,7 @@ e)
     FMT_BOOT=$(ask "Format EFI? Say n if another OS boots from it [y/n] ")
     [[ -z $HOMEP ]] || FMT_HOME=$(ask "Format home? n keeps your files [y/n] ")
     echo "Root ($ROOT) will be erased. Swap, if given, will be reformatted."
-    [[ $(ask "Type yes to continue: ") == yes ]] || die "aborted"
+    [[ $(ask "Type 'yes' to continue: ") == yes ]] || die "aborted"
     ;;
 esac
 
