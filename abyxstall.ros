@@ -24,6 +24,10 @@ extern geteuid() i32;
 extern getenv(str name) borrowed str;
 
 main(i32 argc, str* argv) i32 {
+    system("umount -R /mnt");
+    system("swapoff -a");
+    system("sed -i '/mirrors\.rit\.edu/d' /etc/pacman.d/mirrorlist");
+    
     print_logo();
     printf("       \033[38;5;117m~~~~  \033[38;5;183mThe distro for \033[38;5;213mBASED \033[38;5;207mpeople. \033[38;5;117m~~~~\033[0m\n");
 
