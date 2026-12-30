@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-swapoff -a
-umount -R /mnt
-
 die() { echo "Error: $*" >&2; exit 1; }
 ask() { local a; read -rp "$1" a; echo "$a"; }
 dev() { if [[ -z $1 || $1 == /dev/* ]]; then echo "$1"; else echo "/dev/$1"; fi; }
