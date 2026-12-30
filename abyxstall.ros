@@ -25,7 +25,6 @@ extern getenv(str name) borrowed str;
 
 main(i32 argc, str* argv) i32 {
     print_logo();
-    fflush(stdout);
     printf("       \033[38;5;117m~~~~  \033[38;5;183mThe distro for \033[38;5;213mBASED \033[38;5;207mpeople. \033[38;5;117m~~~~\033[0m\n");
 
     printf("Checking connectivity...\n");
@@ -51,6 +50,22 @@ online() bool {
     return run_command("nm-online -q -t 10") == 0;
 }
 
+tal(str s) str {
+    if s == NULL {
+        return (str)(void*) 0;
+    }
+
+    str result = s;
+
+    i64 i = 0;
+    while result[i] != '\0' {
+        result[i] = (char) tolower((i32) result[i]);
+        i = i + 1;
+    }
+
+    return result;
+}
+
 install() void {
     dint {
         if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
@@ -59,13 +74,22 @@ install() void {
     fflush(stdout);
     run_cmd("/usr/local/bin/abyssal-disks", "\nDisk selection failed. Exiting fatal.\n");
 
-    run_cmd("basestrap /mnt base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc fastfetch git wget", "\nBase install failed.\n");
+    bool audio = tal(input("Install audio (PipeWire)? [y/n] ")) == "y";
+
+    run_cmd("basestrap /mnt base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget", "\nBase install failed.\n");
+    if audio {
+        if run_command("basestrap /mnt pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc") != 0 {
+            printf("\nWarning: audio install failed. Continuing without audio.\n");
+            audio = false;
+        }
+    }
     run_cmd("fstabgen -U /mnt >> /mnt/etc/fstab", "\nfstab failed.\n");
 
     configure_pacman();
     install_vulkan();
 
-    str hostname = input("Hostname (a-z, 0-9, -): ");
+    str hostname = input("Hostname (will be forced lowercase) (a-z, 0-9, -): ");
+    hostname = tal(hostname);
     if !valid_name(hostname) { printf("Invalid hostname.\n"); exit(1); }
     run_cmd("echo " + hostname + " > /mnt/etc/hostname", "\nHostname failed.\n");
     run_cmd("echo 'hostname=\"" + hostname + "\"' > /mnt/etc/conf.d/hostname", "\nHostname failed.\n");
@@ -79,14 +103,19 @@ install() void {
     fflush(stdout);
     run_cmd("artix-chroot /mnt passwd", "\nRoot password failed.\n");
 
-    str username = input("Username (a-z, 0-9, -): ");
+    str username = input("Username (will be forced lowercase) (a-z, 0-9, -): ");
+    username = tal(username);
     if !valid_name(username) { printf("Invalid username.\n"); exit(1); }
     run_cmd("artix-chroot /mnt useradd -mG wheel,audio,video -s /bin/bash " + username, "\nFailed to add user.\n");
     run_cmd("artix-chroot /mnt passwd " + username, "\nFailed to set password.\n");
     run_cmd("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel", "\nSudo setup failed.\n");
 
     run_cmd("artix-chroot /mnt rc-update add elogind boot && artix-chroot /mnt rc-update add dbus default && artix-chroot /mnt rc-update add NetworkManager default", "\nService setup failed.\n");
-    run_cmd("artix-chroot /mnt su - " + username + " -c 'for s in dbus pipewire pipewire-pulse wireplumber; do rc-update -U add $s default || exit 1; done'", "\nAudio setup failed.\n");
+    if audio {
+        if run_command("artix-chroot /mnt sh -c 'd=/home/" + username + "/.config/rc/runlevels/default; mkdir -p $d || exit 1; r=0; for s in dbus pipewire pipewire-pulse wireplumber; do if [ -e /etc/user/init.d/$s ]; then ln -sf /etc/user/init.d/$s $d/$s || r=1; else echo missing user service $s; r=1; fi; done; chown -R " + username + ": /home/" + username + "/.config; exit $r'") != 0 {
+            printf("\nWarning: audio services not fully enabled. Continuing.\n");
+        }
+    }
 
     run_cmd("for f in etc/pacman.d/hooks/abyssal-branding.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p /mnt/$(dirname $f) && cp -a /$f /mnt/$(dirname $f)/ || exit 1; done", "\nBranding copy failed.\n");
     run_cmd("install -Dm755 /usr/local/bin/abyssal-branding /mnt/usr/local/bin/abyssal-branding && install -Dm755 /usr/local/bin/abyssal-nvidia /mnt/usr/local/bin/abyssal-nvidia && install -Dm644 /etc/os-release /mnt/etc/os-release", "\nScript copy failed.\n");

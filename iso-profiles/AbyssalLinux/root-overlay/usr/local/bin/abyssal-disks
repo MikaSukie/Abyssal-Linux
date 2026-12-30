@@ -3,6 +3,7 @@ set -euo pipefail
 
 die() { echo "Error: $*" >&2; exit 1; }
 ask() { local a; read -rp "$1" a; echo "$a"; }
+dev() { if [[ -z $1 || $1 == /dev/* ]]; then echo "$1"; else echo "/dev/$1"; fi; }
 num() { [[ $1 =~ ^(0|[1-9][0-9]*)$ ]]; }
 isblk() { [[ -b $1 && $(lsblk -dno TYPE "$1") == part ]]; }
 
@@ -11,12 +12,19 @@ isblk() { [[ -b $1 && $(lsblk -dno TYPE "$1") == part ]]; }
 
 lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
 echo
-mode=$(ask "[w]ipe a whole disk, or use [e]xisting partitions? ")
+while true; do
+    read -rp "[w]ipe a whole disk, use [e]xisting partitions, or type quit: " mode || die "no input"
+    case ${mode,,} in
+        w|e) mode=${mode,,}; break ;;
+        quit) die "quit by user" ;;
+        *) echo "Please type w, e or quit." ;;
+    esac
+done
 BOOT="" ROOT="" HOMEP="" SWAP="" FMT_BOOT=y FMT_HOME=y
 
 case $mode in
 w)
-    disk=$(ask "Disk (e.g. /dev/sda or /dev/nvme0n1): ")
+    disk=$(dev "$(ask "Disk (e.g. sda or nvme0n1): ")")
     [[ -b $disk && $(lsblk -dno TYPE "$disk") == disk ]] || die "not a whole disk"
     [[ -z $(lsblk -nro MOUNTPOINTS "$disk" | tr -d '[:space:]') ]] || die "disk is in use"
 
@@ -52,15 +60,15 @@ w)
 
     echo "$layout" | sfdisk --no-act "$disk"
     echo "EVERYTHING on $disk will be erased."
-    [[ $(ask "Type the disk path again to confirm: ") == "$disk" ]] || die "aborted"
+    [[ $(dev "$(ask "Type the disk name again to confirm: ")") == "$disk" ]] || die "aborted"
     echo "$layout" | sfdisk --wipe always --wipe-partitions always "$disk"
     udevadm settle
     ;;
 e)
-    BOOT=$(ask "EFI partition: ")
-    ROOT=$(ask "Root partition: ")
-    HOMEP=$(ask "Home partition (empty = none): ")
-    SWAP=$(ask "Swap partition (empty = none): ")
+    BOOT=$(dev "$(ask "EFI partition: ")")
+    ROOT=$(dev "$(ask "Root partition: ")")
+    HOMEP=$(dev "$(ask "Home partition (empty = none): ")")
+    SWAP=$(dev "$(ask "Swap partition (empty = none): ")")
     seen=" "
     for part in "$BOOT" "$ROOT" $HOMEP $SWAP; do
         isblk "$part" || die "'$part' is not a partition"
@@ -73,7 +81,6 @@ e)
     echo "Root ($ROOT) will be erased. Swap, if given, will be reformatted."
     [[ $(ask "Type yes to continue: ") == yes ]] || die "aborted"
     ;;
-*) die "choose w or e" ;;
 esac
 
 [[ $FMT_BOOT != y ]] || mkfs.fat -F32 "$BOOT"
