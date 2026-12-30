@@ -1,5 +1,5 @@
 rstatic {
-    nomd Platform CURRENT_PLATFORM = Platform->Linux;
+    nomd Platform CURRENT_PLATFORM = Platform->MacOS;
 
     enum Platform {
         MacOS;
@@ -13,6 +13,11 @@ rstatic {
             extern stdout FILE* = "__stdoutp";
             extern stdin  FILE* = "__stdinp";
             extern stderr FILE* = "__stderrp";
+
+            main(i32 argc, str* argv) i32 {
+                return TestFunc(argc, argv);
+            }
+
         }
         Linux {
             @ttriple = "x86_64-unknown-linux-gnu";
@@ -20,6 +25,10 @@ rstatic {
             extern stdout FILE*;
             extern stdin  FILE*;
             extern stderr FILE*;
+
+            main(i32 argc, str* argv) i32 {
+                return LinuxInstall(argc, argv);
+            }
         }
     }
 }
@@ -42,36 +51,6 @@ extern nanosleep(void* req, void* rem) i32;
 extern geteuid() i32;
 
 extern getenv(str name) borrowed str;
-
-main(i32 argc, str* argv) i32 {
-    // Disk cleanup belongs to the selected target. Mirror changes are per transaction.
-    /*
-    dint {
-        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
-    }
-
-    printf("========Welcome To The Abyssal Linux Installer!========\n");
-
-    printf("\nChecking connectivity...\n");
-    fflush(stdout);
-
-    if !online() {
-        printf("No network connection. Plug in a cable, or connect to WiFi.\n\n");
-        fflush(stdout);
-        run_cmd("nmcli device wifi list; read -r -p 'WiFi name: ' WIFI_SSID && nmcli --ask device wifi connect \"$WIFI_SSID\"", "\nFailed to connect. Exiting.\n");
-
-        if !online() {
-            printf("Still not connected. Exiting.\n");
-            return 1;
-        }
-    }
-
-    printf("Connected!\n");
-    install();
-    */
-    visible_print("Welcome to the Abyssal Linux Installer!");
-    return 0;
-}
 
 online() bool {
     return run_command("nm-online -q -t 10") == 0;
@@ -122,6 +101,29 @@ visible_print(str s) void {
     repeat("=", width);
     printf("+\n");
 
+    fflush(stdout);
+}
+
+enum LogLevel {
+    INFO;
+    WARN;
+    ERROR;
+}
+
+DiagLogger(str log, LogLevel LL) void {
+    match LL {
+        INFO {
+            printf("[INFO]: ");
+        }
+        WARN {
+            printf("[WARN]: ");
+        }
+        ERROR {
+            printf("[ERROR]: ");
+        }
+    }
+    printf(log);
+    printf("\n");
     fflush(stdout);
 }
 
@@ -249,6 +251,11 @@ wait(i64 millis) void {
     }
 }
 
+TestFunc(i32 argc, str* argv) i32 {
+    visible_print("Welcome to the Abyssal Linux Installer!");
+    return 0;
+}
+
 input(str prompt) str {
     if prompt != NULL {
         fputs(prompt, stdout);
@@ -292,6 +299,33 @@ input(str prompt) str {
     }
 
     return out;
+}
+
+LinuxInstall(i32 argc, str* argv) i32 {
+    // Disk cleanup belongs to the selected target. Mirror changes are per transaction.
+    dint {
+        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
+    }
+
+    visible_print("Welcome To The Abyssal Linux Installer!");
+
+    printf("\nChecking connectivity...\n");
+    fflush(stdout);
+
+    if !online() {
+        printf("No network connection. Plug in a cable, or connect to WiFi.\n\n");
+        fflush(stdout);
+        run_cmd("nmcli device wifi list; read -r -p 'WiFi name: ' WIFI_SSID && nmcli --ask device wifi connect \"$WIFI_SSID\"", "\nFailed to connect. Exiting.\n");
+
+        if !online() {
+            printf("Still not connected. Exiting the installer!\n");
+            return 1;
+        }
+    }
+
+    printf("Connected!\n");
+    install();
+    return 0;
 }
 
 configure_pacman() void {
