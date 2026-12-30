@@ -1,5 +1,5 @@
 rstatic {
-    nomd Platform CURRENT_PLATFORM = Platform->MacOS;
+    nomd Platform CURRENT_PLATFORM = Platform->Linux;
 
     enum Platform {
         MacOS;
