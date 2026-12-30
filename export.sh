@@ -2,8 +2,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-cd iso/AbyssalLinux
-
 REPO="MikaSukie/Abyssal-Linux"
 
 if [[ $# -ne 1 ]]; then
