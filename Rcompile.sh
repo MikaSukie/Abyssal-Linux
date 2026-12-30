@@ -1,1 +1,1 @@
-clear && clear && ./rosaline abyxstall.ros -o abyxstall.ll && clang abyxstall.ll -o abyxstall && chmod +x abyxstall && rm abyxstall.ll
+clear && clear && ./rosaline abyxstall.ros -o abyxstall.ll && clang abyxstall.ll -o abyxstall && chmod +x abyxstall && rm abyxstall.ll && install -Dm755 abyxstall iso-profiles/AbyssalLinux/live-overlay/usr/local/bin/abyxstall 
