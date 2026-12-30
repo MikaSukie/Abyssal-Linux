@@ -1,0 +1,90 @@
+#!/bin/bash
+set -euo pipefail
+
+die() { echo "Error: $*" >&2; exit 1; }
+ask() { local a; read -rp "$1" a; echo "$a"; }
+num() { [[ $1 =~ ^(0|[1-9][0-9]*)$ ]]; }
+isblk() { [[ -b $1 && $(lsblk -dno TYPE "$1") == part ]]; }
+
+[[ $EUID -eq 0 ]] || die "run with sudo"
+[[ -d /sys/firmware/efi ]] || die "not booted in UEFI mode"
+
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+echo
+mode=$(ask "[w]ipe a whole disk, or use [e]xisting partitions? ")
+BOOT="" ROOT="" HOMEP="" SWAP="" FMT_BOOT=y FMT_HOME=y
+
+case $mode in
+w)
+    disk=$(ask "Disk (e.g. /dev/sda or /dev/nvme0n1): ")
+    [[ -b $disk && $(lsblk -dno TYPE "$disk") == disk ]] || die "not a whole disk"
+    [[ -z $(lsblk -nro MOUNTPOINTS "$disk" | tr -d '[:space:]') ]] || die "disk is in use"
+
+    boot_s=$(ask "EFI size in GiB (1 is plenty): ")
+    swap_s=$(ask "Swap size in GiB (0 = none): ")
+    root_s=$(ask "Root size in GiB (0 = all remaining space, no separate home): ")
+    num "$boot_s" && num "$swap_s" && num "$root_s" || die "whole numbers only"
+    (( boot_s > 0 )) || die "UEFI needs an EFI partition"
+    home_s=0 has_home=n
+    if (( root_s > 0 )); then
+        has_home=$(ask "Separate /home? [y/n] ")
+        if [[ $has_home == y ]]; then
+            home_s=$(ask "Home size in GiB (0 = all remaining space): ")
+            num "$home_s" || die "whole numbers only"
+        fi
+    fi
+
+    p=$disk; [[ $disk =~ [0-9]$ ]] && p=${disk}p
+    n=1
+    layout="label: gpt"$'\n'"size=${boot_s}GiB, type=U"$'\n'
+    BOOT=$p$n; n=$((n+1))
+    if (( swap_s > 0 )); then
+        layout+="size=${swap_s}GiB, type=S"$'\n'; SWAP=$p$n; n=$((n+1))
+    fi
+    if (( root_s > 0 )); then layout+="size=${root_s}GiB, type=L"$'\n'
+    else layout+="type=L"$'\n'; fi
+    ROOT=$p$n; n=$((n+1))
+    if [[ $has_home == y ]]; then
+        if (( home_s > 0 )); then layout+="size=${home_s}GiB, type=L"$'\n'
+        else layout+="type=L"$'\n'; fi
+        HOMEP=$p$n
+    fi
+
+    echo "$layout" | sfdisk --no-act "$disk"
+    echo "EVERYTHING on $disk will be erased."
+    [[ $(ask "Type the disk path again to confirm: ") == "$disk" ]] || die "aborted"
+    echo "$layout" | sfdisk --wipe always --wipe-partitions always "$disk"
+    udevadm settle
+    ;;
+e)
+    BOOT=$(ask "EFI partition: ")
+    ROOT=$(ask "Root partition: ")
+    HOMEP=$(ask "Home partition (empty = none): ")
+    SWAP=$(ask "Swap partition (empty = none): ")
+    seen=" "
+    for part in "$BOOT" "$ROOT" $HOMEP $SWAP; do
+        isblk "$part" || die "'$part' is not a partition"
+        [[ $seen != *" $part "* ]] || die "$part was chosen twice"
+        [[ -z $(lsblk -nro MOUNTPOINTS "$part" | tr -d '[:space:]') ]] || die "$part is in use"
+        seen+="$part "
+    done
+    FMT_BOOT=$(ask "Format EFI? Say n if another OS boots from it [y/n] ")
+    [[ -z $HOMEP ]] || FMT_HOME=$(ask "Format home? n keeps your files [y/n] ")
+    echo "Root ($ROOT) will be erased. Swap, if given, will be reformatted."
+    [[ $(ask "Type yes to continue: ") == yes ]] || die "aborted"
+    ;;
+*) die "choose w or e" ;;
+esac
+
+[[ $FMT_BOOT != y ]] || mkfs.fat -F32 "$BOOT"
+mkfs.ext4 -F "$ROOT"
+[[ -z $HOMEP || $FMT_HOME != y ]] || mkfs.ext4 -F "$HOMEP"
+mount "$ROOT" /mnt
+mount --mkdir "$BOOT" /mnt/boot/efi
+[[ -z $HOMEP ]] || mount --mkdir "$HOMEP" /mnt/home
+if [[ -n $SWAP ]]; then
+    mkswap "$SWAP"
+    swapon "$SWAP"
+fi
+echo "Done."
+lsblk

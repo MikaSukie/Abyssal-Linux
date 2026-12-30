@@ -1,0 +1,248 @@
+//@ttriple="arm64-apple-macosx26.0.0";
+@ttriple="x86_64-unknown-linux-gnu";
+
+nomd void* NULL = (void*) 0;
+
+opaque FILE;
+extern stdout FILE*;
+extern stdin FILE*;
+extern stderr FILE*;
+
+extern snprintf(void* buffer, usize size, str format,) i32;
+safe extern exit(i32 code) void;
+safe extern printf(str character_stream,) i32;
+safe extern fflush(FILE* file) void;
+safe extern fputs(str string, FILE* stream) i32;
+extern realloc(void* ptr, i64 size) void*;
+extern strdup(void* s) str;
+extern fgetc(FILE* stream) i32;
+safe extern tolower(i32 c) i32;
+safe extern system(str s) i32;
+extern nanosleep(void* req, void* rem) i32;
+extern geteuid() i32;
+
+extern getenv(str name) borrowed str;
+
+main(i32 argc, str* argv) i32 {
+    print_logo();
+    printf("       \033[38;5;117m~~~~  \033[38;5;183mThe distro for \033[38;5;213mBASED \033[38;5;207mpeople. \033[38;5;117m~~~~\033[0m\n");
+
+    printf("Checking connectivity...\n");
+    fflush(stdout);
+
+    if !online() {
+        printf("No network connection. Plug in a cable, or connect to WiFi.\n\n");
+        fflush(stdout);
+        run_cmd("nmcli device wifi list; read -r -p 'WiFi name: ' WIFI_SSID && nmcli --ask device wifi connect \"$WIFI_SSID\"", "\nFailed to connect. Exiting.\n");
+
+        if !online() {
+            printf("Still not connected. Exiting.\n");
+            return 1;
+        }
+    }
+
+    printf("Connected!\n");
+    install();
+    return 0;
+}
+
+install() void {
+    dint {
+        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
+    }
+
+    fflush(stdout);
+    run_cmd("/usr/local/bin/abyssal-disks", "\nDisk selection failed. Exiting fatal.\n");
+
+    run_cmd("basestrap /mnt base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc fastfetch git wget", "\nBase install failed.\n");
+    run_cmd("fstabgen -U /mnt >> /mnt/etc/fstab", "\nfstab failed.\n");
+
+    str hostname = input("Hostname (a-z, 0-9, -): ");
+    if !valid_name(hostname) { printf("Invalid hostname.\n"); exit(1); }
+    run_cmd("echo " + hostname + " > /mnt/etc/hostname", "\nHostname failed.\n");
+    run_cmd("echo 'hostname=\"" + hostname + "\"' > /mnt/etc/conf.d/hostname", "\nHostname failed.\n");
+    run_cmd("echo '127.0.1.1 " + hostname + "' >> /mnt/etc/hosts", "\nHosts failed.\n");
+
+    run_cmd("TZ_NAME=$(curl -fsS https://ipapi.co/timezone || echo UTC); artix-chroot /mnt ln -sf /usr/share/zoneinfo/$TZ_NAME /etc/localtime && artix-chroot /mnt hwclock --systohc", "\nTimezone failed.\n");
+
+    configure_locales();
+
+    printf("Set the root password.\n");
+    fflush(stdout);
+    run_cmd("artix-chroot /mnt passwd", "\nRoot password failed.\n");
+
+    str username = input("Username (a-z, 0-9, -): ");
+    if !valid_name(username) { printf("Invalid username.\n"); exit(1); }
+    run_cmd("artix-chroot /mnt useradd -mG wheel,audio,video -s /bin/bash " + username, "\nFailed to add user.\n");
+    run_cmd("artix-chroot /mnt passwd " + username, "\nFailed to set password.\n");
+    run_cmd("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel", "\nSudo setup failed.\n");
+
+    run_cmd("artix-chroot /mnt rc-update add elogind boot && artix-chroot /mnt rc-update add dbus default && artix-chroot /mnt rc-update add NetworkManager default", "\nService setup failed.\n");
+    run_cmd("artix-chroot /mnt su - " + username + " -c 'for s in dbus pipewire pipewire-pulse wireplumber; do rc-update -U add $s default || exit 1; done'", "\nAudio setup failed.\n");
+
+    run_cmd("for f in etc/pacman.d/hooks/abyssal-branding.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p /mnt/$(dirname $f) && cp -a /$f /mnt/$(dirname $f)/ || exit 1; done", "\nBranding copy failed.\n");
+    run_cmd("install -Dm755 /usr/local/bin/abyssal-branding /mnt/usr/local/bin/abyssal-branding && install -Dm755 /usr/local/bin/abyssal-nvidia /mnt/usr/local/bin/abyssal-nvidia && install -Dm644 /etc/os-release /mnt/etc/os-release", "\nScript copy failed.\n");
+
+    run_cmd("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub", "\nGRUB config failed.\n");
+    run_cmd("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal", "\nBootloader failed.\n");
+    run_cmd("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg", "\nGRUB menu failed.\n");
+
+    printf("Done! Reboot when ready.\n");
+}
+
+configure_locales() void {
+    fflush(stdout);
+    run_cmd("while :; do read -r -p 'Locale [en_US.UTF-8]: ' L || exit 1; L=${L:-en_US.UTF-8}; case $L in *[!A-Za-z0-9_.@-]*) ;; *) grep -qE \"^#?$L UTF-8\" /mnt/etc/locale.gen && break ;; esac; echo 'Not found, try again.'; done; sed -i \"s/^#\\($L UTF-8\\)/\\1/\" /mnt/etc/locale.gen && artix-chroot /mnt locale-gen && echo \"LANG=$L\" > /mnt/etc/locale.conf", "\nLocale setup failed.\n");
+}
+
+print_logo() void {
+    printf("                 \033[38;2;120;228;228m:\033[38;2;121;229;229m+\033[38;2;122;230;230m+\033[38;2;120;232;232m:\033[0m\033[0m\n");
+    printf("               \033[38;2;121;229;229m.\033[38;2;122;230;230m:\033[38;2;121;229;229m*\033[38;2;126;227;232m#\033[38;2;126;227;232m#\033[38;2;122;229;229m*\033[38;2;121;230;230m:\033[38;2;118;230;230m.\033[0m\033[0m\n");
+    printf("              \033[38;2;122;233;233m.\033[38;2;122;230;230m+\033[38;2;122;230;230m#\033[38;2;132;221;235m#\033[38;2;150;208;243m#\033[38;2;150;208;243m#\033[38;2;132;221;235m#\033[38;2;122;230;230m#\033[38;2;121;229;229m+\033[38;2;119;228;228m.\033[0m\033[0m\n");
+    printf("             \033[38;2;120;228;228m.\033[38;2;122;229;229m+\033[38;2;122;228;230m#\033[38;2;135;216;236m#\033[38;2;156;195;246m#\033[38;2;170;181;253m#\033[38;2;170;181;253m#\033[38;2;156;195;246m#\033[38;2;135;216;236m#\033[38;2;122;228;231m#\033[38;2;122;229;229m+\033[38;2;118;228;228m.\033[0m\033[0m\n");
+    printf("            \033[38;2;121;232;232m.\033[38;2;122;229;229m+\033[38;2;123;228;230m#\033[38;2;137;210;237m#\033[38;2;158;183;247m#\033[38;2;171;167;253m#\033[38;2;175;163;255m#\033[38;2;175;163;255m#\033[38;2;171;167;253m#\033[38;2;158;183;247m#\033[38;2;138;209;237m#\033[38;2;123;227;230m#\033[38;2;122;230;230m+\033[38;2;123;232;232m.\033[0m\033[0m\n");
+    printf("           \033[38;2;120;228;228m:\033[38;2;121;230;230m+\033[38;2;124;226;231m#\033[38;2;140;202;238m#\033[38;2;161;171;248m#\033[38;2;172;154;254m#\033[38;2;175;149;255m#\033[38;2;175;149;255m#\033[38;2;175;149;255m#\033[38;2;175;149;255m#\033[38;2;172;153;254m#\033[38;2;161;170;249m#\033[38;2;140;201;239m#\033[38;2;124;225;231m#\033[38;2;121;229;229m+\033[38;2;122;229;229m:\033[0m\033[0m\n");
+    printf("          \033[38;2;123;232;232m:\033[38;2;122;230;230m*\033[38;2;124;223;231m#\033[38;2;143;192;240m#\033[38;2;163;157;249m#\033[38;2;173;140;254m#\033[38;2;175;136;255m#\033[38;2;175;135;255m#\033[38;2;175;135;255m#\033[38;2;175;136;255m#\033[38;2;175;135;255m#\033[38;2;175;136;255m#\033[38;2;173;139;254m#\033[38;2;163;157;250m#\033[38;2;143;192;240m#\033[38;2;125;223;231m#\033[38;2;122;229;229m*\033[38;2;120;229;229m:\033[0m\033[0m\n");
+    printf("         \033[38;2;121;229;229m:\033[38;2;121;229;229m*\033[38;2;126;219;231m#\033[38;2;146;181;241m#\033[38;2;165;143;250m#\033[38;2;173;126;254m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;175;122;255m#\033[38;2;173;126;254m#\033[38;2;165;143;250m#\033[38;2;146;181;241m#\033[38;2;126;219;231m#\033[38;2;121;230;230m*\033[38;2;121;230;230m:\033[0m\033[0m\n");
+    printf("       \033[38;2;116;225;225m.\033[38;2;120;230;230m:\033[38;2;121;229;229m*\033[38;2;129;213;232m#\033[38;2;149;169;242m#\033[38;2;166;128;251m#\033[38;2;174;112;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;175;109;255m#\033[38;2;174;112;255m#\033[38;2;167;128;251m#\033[38;2;149;168;243m#\033[38;2;129;213;232m#\033[38;2;122;230;230m*\033[38;2;120;228;228m:\033[38;2;120;226;226m.\033[0m\033[0m\n");
+    printf("      \033[38;2;121;224;224m.\033[38;2;122;228;228m+\033[38;2;121;229;229m*\033[38;2;130;207;233m#\033[38;2;151;155;244m#\033[38;2;168;113;252m#\033[38;2;174;98;255m#\033[38;2;175;95;255m#\033[38;2;175;95;255m#\033[38;2;175;95;255m#\033[38;2;175;96;255m#\033[38;2;175;96;255m#\033[38;2;175;96;255m#\033[38;2;175;97;255m#\033[38;2;175;96;255m#\033[38;2;175;96;255m#\033[38;2;175;95;255m#\033[38;2;175;95;255m#\033[38;2;175;95;255m#\033[38;2;174;98;255m#\033[38;2;168;113;252m#\033[38;2;151;154;244m#\033[38;2;131;206;233m#\033[38;2;122;229;230m*\033[38;2;120;229;229m+\033[38;2;118;225;225m.\033[0m\033[0m\n");
+    printf("     \033[38;2;122;229;229m.\033[38;2;122;229;229m+\033[38;2;121;228;230m#\033[38;2;133;199;235m#\033[38;2;154;141;245m#\033[38;2;169;99;252m#\033[38;2;174;85;255m#\033[38;2;174;86;255m#\033[38;2;172;91;254m#\033[38;2;169;100;252m#\033[38;2;165;112;250m#\033[38;2;160;124;248m#\033[38;2;157;134;246m#\033[38;2;155;140;245m#\033[38;2;155;139;245m#\033[38;2;157;133;247m#\033[38;2;161;123;248m#\033[38;2;165;110;250m#\033[38;2;169;99;252m#\033[38;2;172;90;254m#\033[38;2;174;85;255m#\033[38;2;174;85;255m#\033[38;2;169;98;252m#\033[38;2;154;140;245m#\033[38;2;133;198;235m#\033[38;2;122;228;230m#\033[38;2;122;229;229m+\033[38;2;120;230;230m.\033[0m\033[0m\n");
+    printf("    \033[38;2;121;229;229m.\033[38;2;121;230;230m+\033[38;2;123;226;230m#\033[38;2;135;189;236m#\033[38;2;156;127;246m#\033[38;2;168;90;252m#\033[38;2;168;91;252m#\033[38;2;161;112;249m#\033[38;2;152;140;244m#\033[38;2;141;171;239m#\033[38;2;134;195;235m#\033[38;2;128;211;233m#\033[38;2;125;220;231m#\033[38;2;123;225;230m*\033[38;2;122;227;230m*\033[38;2;122;227;229m*\033[38;2;123;225;230m*\033[38;2;125;220;231m#\033[38;2;128;209;233m#\033[38;2;133;192;234m#\033[38;2;142;169;240m#\033[38;2;153;138;245m#\033[38;2;162;110;249m#\033[38;2;168;90;252m#\033[38;2;168;89;252m#\033[38;2;156;126;246m#\033[38;2;136;188;236m#\033[38;2;122;225;230m#\033[38;2;122;230;230m+\033[38;2;123;229;229m.\033[0m\033[0m\n");
+    printf("   \033[38;2;121;229;229m.\033[38;2;121;228;228m+\033[38;2;123;224;230m#\033[38;2;136;181;237m#\033[38;2;152;130;244m#\033[38;2;155;121;246m#\033[38;2;146;151;241m#\033[38;2;134;188;235m#\033[38;2;127;213;232m#\033[38;2;122;226;230m*\033[38;2;121;228;228m+\033[38;2;121;229;229m+\033[38;2;123;229;229m:\033[38;2;119;230;230m.\033[38;2;118;231;231m.\033[38;2;116;225;225m.\033[38;2;123;233;233m.\033[38;2;119;232;232m.\033[38;2;123;231;231m.\033[38;2;120;230;230m:\033[38;2;121;230;230m+\033[38;2;121;229;229m*\033[38;2;122;226;230m*\033[38;2;128;211;232m#\033[38;2;135;186;236m#\033[38;2;147;148;242m#\033[38;2;156;119;246m#\033[38;2;153;128;245m#\033[38;2;137;180;237m#\033[38;2;123;224;230m#\033[38;2;122;230;230m+\033[38;2;120;229;229m.\033[0m\033[0m\n");
+    printf("  \033[38;2;122;229;229m:\033[38;2;121;230;230m+\033[38;2;123;222;231m#\033[38;2;133;188;235m#\033[38;2;139;169;238m#\033[38;2;133;190;235m#\033[38;2;125;216;231m#\033[38;2;121;229;230m*\033[38;2;122;229;229m+\033[38;2;120;230;230m:\033[38;2;122;229;229m.            \033[38;2;120;230;230m.\033[38;2;121;231;231m:\033[38;2;122;230;230m+\033[38;2;122;228;229m*\033[38;2;125;215;231m#\033[38;2;134;188;235m#\033[38;2;140;166;239m#\033[38;2;134;187;236m#\033[38;2;124;222;231m#\033[38;2;121;229;229m+\033[38;2;121;229;229m:\033[0m\033[0m\n");
+    printf(" \033[38;2;121;230;230m:\033[38;2;122;230;230m+\033[38;2;122;227;231m#\033[38;2;126;214;232m#\033[38;2;124;215;231m#\033[38;2;122;226;230m*\033[38;2;121;229;229m+\033[38;2;120;231;231m:\033[38;2;119;227;227m.                  \033[38;2;119;234;234m.\033[38;2;121;229;229m:\033[38;2;122;230;230m+\033[38;2;123;227;230m*\033[38;2;125;215;232m#\033[38;2;127;212;232m#\033[38;2;123;226;230m#\033[38;2;122;229;229m+\033[38;2;121;227;227m:\033[0m\033[0m\n");
+    printf("\033[38;2;121;229;229m.\033[38;2;122;230;230m+\033[38;2;122;230;230m#\033[38;2;122;228;231m#\033[38;2;121;229;229m*\033[38;2;121;229;229m:\033[38;2;121;229;229m.                        \033[38;2;119;231;231m.\033[38;2;122;230;230m:\033[38;2;121;229;229m*\033[38;2;121;227;230m#\033[38;2;121;229;229m#\033[38;2;122;230;230m+\033[38;2;123;230;230m.\033[0m\033[0m\n");
+    printf("\033[38;2;120;231;231m.\033[38;2;122;230;230m+\033[38;2;122;230;230m:\033[38;2;122;229;229m.\033[38;2;120;228;228m.                            \033[38;2;117;228;228m.\033[38;2;122;230;230m.\033[38;2;120;228;228m:\033[38;2;121;230;230m+\033[38;2;120;231;231m.\033[0m\033[0m\n");
+}
+
+valid_name(str s) bool {
+    if s == NULL || s[0] == '\0' { return false; }
+    i64 i = 0;
+    while s[i] != '\0' {
+        u8 c = (u8)s[i];
+        bool lower = c >= 97 && c <= 122;
+        bool digit = c >= 48 && c <= 57;
+        if !(lower || (i > 0 && (digit || c == 45))) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+wifi_connected() bool {
+    return run_command(
+        "nmcli -t -f TYPE,STATE device status | grep -q '^wifi:connected$'"
+    ) == 0;
+}
+
+run_cmd(str command, str errormessage) void {
+    i64 ERRORED = run_command(command);
+
+    if ERRORED != 0 {
+        printf(errormessage);
+        exit(1);
+    }
+}
+
+run_command(str cmd) i64 {
+    if cmd == NULL {
+        return -1;
+    }
+
+    i32 status = system(cmd);
+
+    if status == -1 {
+        return -1;
+    }
+
+    if wifexited(status) {
+        return (i64)wexitstatus(status);
+    }
+
+    return -2;
+}
+
+wait(i64 millis) void {
+    if millis <= 0 {
+        return;
+    }
+
+    i64[2] ts;
+
+    ts[0] = millis / 1000;
+    ts[1] = (millis % 1000) * 1000000;
+
+    dint {
+        nanosleep(&ts[0], NULL);
+    }
+}
+
+input(str prompt) str {
+    if prompt != NULL {
+        fputs(prompt, stdout);
+        fflush(stdout);
+    }
+
+    str out;
+
+    dint {
+        i64 cap  = 128;
+        i64 size = 0;
+
+        char* buf = (char*) malloc(cap);
+        if buf == NULL {
+            return (str)(void*) 0;
+        }
+
+        i32 ch = fgetc(stdin);
+
+        while ch != -1 && ch != '\n' {
+            if size + 1 >= cap {
+                cap = cap * 2;
+
+                char* tmp = (char*) realloc(buf, cap);
+                if tmp == NULL {
+                    free(buf);
+                    return (str)(void*) 0;
+                }
+
+                buf = tmp;
+            }
+
+            buf[size] = (char) ch;
+            size = size + 1;
+            ch = fgetc(stdin);
+        }
+
+        buf[size] = '\0';
+        out = strdup(buf);
+        free(buf);
+    }
+
+    return out;
+}
+
+wifexited(i32 s) bool {
+    return (s & 0x7f) == 0;
+}
+
+wexitstatus(i32 s) i32 {
+    return (s >> 8) & 0xff;
+}
+
+eprint(str s) void {
+    if s != NULL {
+        fputs(s, stderr);
+    }
+}
+
+ansi(str s) void {
+    printf("\x1b[%s", s);
+}
+
+esc(str s) void {
+    printf("\x1b%s", s);
+}
+
+clear() void { ansi("3J"); ansi("2J"); home(); }
+home()  void { ansi("H");  }
+reset() void { ansi("0m"); }

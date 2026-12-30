@@ -12,35 +12,30 @@ live-session:
     - cupsd
     - metalog
     - NetworkManager
-    - git
-    - wget
   user-services:
     - dbus
+    - pipewire
+    - pipewire-pulse
+    - wireplumber
+
 rootfs:
   packages:
     - mkinitcpio-nfs-utils
     - squashfs-tools
     - artix-grub-live
     - fastfetch
+    - git
+    - wget
+    - pipewire
+    - pipewire-pulse
+    - pipewire-alsa
+    - wireplumber
   packages-init:
-    dinit:
-      - dinit-user-spawn
-      - metalog-dinit
-      - networkmanager-dinit
-      - cups-dinit
-      - artix-live-dinit
     openrc:
       - metalog-openrc
       - networkmanager-openrc
       - cups-openrc
       - artix-live-openrc
-    runit:
-      - metalog-runit
-      - networkmanager-runit
-      - cups-runit
-      - artix-live-runit
-    s6:
-      - metalog-s6
-      - networkmanager-s6
-      - cups-s6
-      - artix-live-s6
+      - pipewire-openrc
+      - pipewire-pulse-openrc
+      - wireplumber-openrc
