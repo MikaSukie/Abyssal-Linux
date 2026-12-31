@@ -1,2 +1,0 @@
-#!/bin/sh
-install -m 644 /usr/share/abyssal/os-release /etc/os-release

@@ -1,5 +1,5 @@
-rstatic {
-    nomd Platform CURRENT_PLATFORM = Platform->MacOS;
+rstatic { // flexing on C
+    nomd Platform CURRENT_PLATFORM = Platform->Linux;
 
     enum Platform {
         MacOS;
@@ -27,20 +27,20 @@ rstatic {
             extern stderr FILE*;
 
             main(i32 argc, str* argv) i32 {
-                return LinuxInstall(argc, argv);
+                return LinuxMain(argc, argv);
             }
         }
     }
 }
 
-nomd void* NULL = (void*) 0;
+nomd void* NULL = (void*) 0; // NOTHING.
 
 opaque FILE;
 
 extern snprintf(void* buffer, usize size, str format,) i32;
 safe extern exit(i32 code) void;
 safe extern printf(str character_stream,) i32;
-safe extern fflush(FILE* file) void;
+safe extern fflush(FILE* file) void; // brick you C (printf)
 safe extern fputs(str string, FILE* stream) i32;
 extern realloc(void* ptr, i64 size) void*;
 extern strdup(void* s) str;
@@ -51,12 +51,20 @@ extern nanosleep(void* req, void* rem) i32;
 extern geteuid() i32;
 
 extern getenv(str name) borrowed str;
+safe extern setenv(str name, str value, i32 overwrite) i32;
+safe extern access(str path, i32 mode) i32;
+extern popen(str command, str mode) FILE*;
+extern pclose(FILE* stream) i32;
+extern fopen(str path, str mode) FILE*;
+extern fclose(FILE* stream) i32;
 
 online() bool {
+    // I WONDER WHAT THIS DOES.. HMMMMM...
     return run_command("nm-online -q -t 10") == 0;
 }
 
 tal(str s) str {
+    // to all lowercase func yis yis.
     if s == NULL {
         return (str)(void*) 0;
     }
@@ -73,6 +81,7 @@ tal(str s) str {
 }
 
 repeat(str piece, i64 count) void {
+    // I wonder what this does...
     i64 i = 0;
     while i < count {
         printf("%s", piece);
@@ -81,6 +90,7 @@ repeat(str piece, i64 count) void {
 }
 
 visible_print(str s) void {
+    // print but, visible. get it? no? well too bad.
     i64 width = strlen(s) + 6;
 
     printf("+");
@@ -105,12 +115,14 @@ visible_print(str s) void {
 }
 
 enum LogLevel {
+    // LOG LEVEL! that probably will not be used.
     INFO;
     WARN;
     ERROR;
 }
 
 DiagLogger(str log, LogLevel LL) void {
+    // flexing on rustaceans
     match LL {
         INFO {
             printf("[INFO]: ");
@@ -127,70 +139,903 @@ DiagLogger(str log, LogLevel LL) void {
     fflush(stdout);
 }
 
-install() void {
-    fflush(stdout);
-    run_cmd("/usr/local/bin/abyssal-disks", "\nDisk selection failed. Exiting fatal.\n");
-
-    bool audio = tal(input("Install audio (PipeWire)? [y/n] ")) == "y";
-
-    run_cmd("/usr/local/bin/abyssal-packages bootstrap base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget", "\nBase install failed. Leave /mnt mounted and rerun sudo abyxstall to resume.\n");
-    if audio {
-        if run_command("/usr/local/bin/abyssal-packages bootstrap pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc") != 0 {
-            printf("\nWarning: audio install failed. Continuing without audio.\n");
-            audio = false;
-        }
-    }
-    run_cmd("/usr/local/bin/abyssal-disks fstab", "\nfstab failed.\n");
-
-    configure_pacman();
-    install_vulkan();
-    run_cmd("rm -f /run/abyssal-install/mounts", "\nCould not close package stage.\n");
-
-    str hostname = input("Hostname (will be forced lowercase) (a-z, 0-9, -): ");
-    hostname = tal(hostname);
-    if !valid_name(hostname) { printf("Invalid hostname.\n"); exit(1); }
-    run_cmd("echo " + hostname + " > /mnt/etc/hostname", "\nHostname failed.\n");
-    run_cmd("echo 'hostname=\"" + hostname + "\"' > /mnt/etc/conf.d/hostname", "\nHostname failed.\n");
-    run_cmd("echo '127.0.1.1 " + hostname + "' >> /mnt/etc/hosts", "\nHosts failed.\n");
-
-    run_cmd("TZ_NAME=$(curl -fsS https://ipapi.co/timezone || echo UTC); artix-chroot /mnt ln -sf /usr/share/zoneinfo/$TZ_NAME /etc/localtime && artix-chroot /mnt hwclock --systohc", "\nTimezone failed.\n");
-
-    configure_locales();
-
-    printf("Set the root password.\n");
-    fflush(stdout);
-    run_cmd("artix-chroot /mnt passwd", "\nRoot password failed.\n");
-
-    str username = input("Username (will be forced lowercase) (a-z, 0-9, -): ");
-    username = tal(username);
-    if !valid_name(username) { printf("Invalid username.\n"); exit(1); }
-    run_cmd("artix-chroot /mnt useradd -mG wheel,audio,video -s /bin/bash " + username, "\nFailed to add user.\n");
-    run_cmd("artix-chroot /mnt passwd " + username, "\nFailed to set password.\n");
-    run_cmd("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel", "\nSudo setup failed.\n");
-
-    run_cmd("artix-chroot /mnt rc-update add elogind boot && artix-chroot /mnt rc-update add dbus default && artix-chroot /mnt rc-update add NetworkManager default", "\nService setup failed.\n");
-    if audio {
-        if run_command("artix-chroot /mnt sh -c 'd=/home/" + username + "/.config/rc/runlevels/default; mkdir -p $d || exit 1; r=0; for s in dbus pipewire pipewire-pulse wireplumber; do if [ -e /etc/user/init.d/$s ]; then ln -sf /etc/user/init.d/$s $d/$s || r=1; else echo missing user service $s; r=1; fi; done; chown -R " + username + ": /home/" + username + "/.config; exit $r'") != 0 {
-            printf("\nWarning: audio services not fully enabled. Continuing.\n");
-        }
+LinuxMain(i32 argc, str* argv) i32 {
+    // The ACTUAL main.
+    str command = "";
+    if argc > 1 {
+        dint { command = (str) argv[1]; }
     }
 
-    run_cmd("for f in etc/pacman.d/hooks/abyssal-restrap.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p /mnt/$(dirname $f) && cp -a /$f /mnt/$(dirname $f)/ || exit 1; done", "\nRestrap copy failed.\n");
-    run_cmd("install -Dm755 /usr/local/bin/abyssal-restrap /mnt/usr/local/bin/abyssal-restrap && install -Dm755 /usr/local/bin/abyssal-strap-nvidia /mnt/usr/local/bin/abyssal-strap-nvidia && install -Dm644 /etc/os-release /mnt/etc/os-release", "\nScript copy failed.\n");
-
-    run_cmd("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub", "\nGRUB config failed.\n");
-    run_cmd("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal", "\nBootloader failed.\n");
-    run_cmd("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg", "\nGRUB menu failed.\n");
-
-    printf("Done! Reboot when ready.\n");
+    // pacman hook. quiet, no banner, no questions.
+    if command == "restrap" {
+        return restrap();
+    }
+    if command == "nvidia" {
+        return strap_nvidia();
+    }
+    if argc > 1 {
+        printf("Usage:\n  sudo abyxstall          install Abyssal (from the live ISO)\n  sudo abyxstall nvidia   set up NVIDIA drivers (installed system)\n  sudo abyxstall restrap  restore Abyssal branding\n");
+        return command == "help" || command == "--help" ? 0 : 1;
+    }
+    if exists("/etc/abyssal-installed") {
+        printf("Abyssal is already installed here.\nNVIDIA setup: sudo abyxstall nvidia\n");
+        return 0;
+    }
+    return LinuxInstall();
 }
 
-configure_locales() void {
+restrap() i32 {
+    return ok("install -m 644 /usr/share/abyssal/os-release /etc/os-release") ? 0 : 1;
+}
+
+exists(str path) bool {
+    return access(path, 0) == 0;
+}
+
+env(str name, str value) void {
+    setenv(name, value, 1);
+}
+
+capture(str cmd) str {
+    str out = "";
     fflush(stdout);
-    run_cmd("while :; do read -r -p 'Locale [en_US.UTF-8]: ' L || exit 1; L=${L:-en_US.UTF-8}; case $L in *[!A-Za-z0-9_.@-]*) ;; *) grep -qE \"^#?$L UTF-8\" /mnt/etc/locale.gen && break ;; esac; echo 'Not found, try again.'; done; sed -i \"s/^#\\($L UTF-8\\)/\\1/\" /mnt/etc/locale.gen && artix-chroot /mnt locale-gen && echo \"LANG=$L\" > /mnt/etc/locale.conf", "\nLocale setup failed.\n");
+    dint {
+        FILE* pipe = popen(cmd, "r");
+        if pipe == NULL {
+            return out;
+        }
+        i64 cap = 256;
+        i64 size = 0;
+        char* buf = (char*) malloc(cap);
+        if buf == NULL {
+            pclose(pipe);
+            return out;
+        }
+        i32 ch = fgetc(pipe);
+        while ch != -1 {
+            if size + 1 >= cap {
+                cap = cap * 2;
+                char* tmp = (char*) realloc(buf, cap);
+                if tmp == NULL {
+                    free(buf);
+                    pclose(pipe);
+                    return out;
+                }
+                buf = tmp;
+            }
+            buf[size] = (char) ch;
+            size += 1;
+            ch = fgetc(pipe);
+        }
+        while size > 0 && buf[size - 1] == '\n' {
+            size -= 1;
+        }
+        buf[size] = '\0';
+        out = strdup(buf);
+        free(buf);
+        pclose(pipe);
+    }
+    return out;
+}
+
+write_file(str path, str content) bool {
+    bool good = false;
+    dint {
+        FILE* f = fopen(path, "w");
+        if f != NULL {
+            bool wrote = fputs(content, f) >= 0;
+            bool closed = fclose(f) == 0;
+            good = wrote && closed;
+        }
+    }
+    return good;
+}
+
+environment(str name) str {
+    str value = "";
+    dint { value = getenv(name); }
+    return value == (str)(void*) 0 ? "" : value;
+}
+
+ask(str prompt) str {
+    str answer = input(prompt);
+    if answer == "quit" {
+        printf("Quitting. Nothing else will be changed.\n");
+        exit(1);
+    }
+    return answer;
+}
+
+yesno(str prompt, bool fallback_answer) bool {
+    // a whole function for a yes or no prompt? yes. wait no. just use the function. thats my answer.
+    while true {
+        str a = tal(ask(prompt + (fallback_answer ? " [Y/n] " : " [y/N] ")));
+        if a == "" { return fallback_answer; }
+        if a == "y" || a == "yes" { return true; }
+        if a == "n" || a == "no" { return false; }
+        printf("Please type y or n.\n");
+    }
+    return fallback_answer;
+}
+
+say(str s) void {
+    printf("\n\x1b[1;36m==>\x1b[0m \x1b[1m%s\x1b[0m\n", s);
+    fflush(stdout);
+}
+
+recover(str what) void {
+    printf("\n");
+    DiagLogger("That step did not finish:", LogLevel->ERROR);
+    printf("        %s\n", what);
+    while true {
+        str a = tal(ask("[r]etry, open a [s]hell to fix it, or [q]uit: "));
+        if a == "r" || a == "" { return; }
+        if a == "s" {
+            printf("Type 'exit' to come back to the installer.\n");
+            run_command("bash");
+        } else if a == "q" {
+            printf("Stopped. Run the same command again to continue. Do not reboot mid-install.\n");
+            exit(1);
+        }
+    }
+}
+
+attempt(str cmd, str what) void {
+    while !ok(cmd) {
+        recover(what);
+    }
+}
+
+marked(str id) bool {
+    return exists("/run/abyssal-install/done-" + id);
+}
+
+mark(str id) void {
+    if !write_file("/run/abyssal-install/done-" + id, "") {
+        DiagLogger("Could not save progress; a rerun would repeat this step.", LogLevel->WARN);
+    }
+}
+
+step(str id, str title, fn() bool work) void {
+    if marked(id) {
+        printf("\x1b[32m[done]\x1b[0m %s\n", title);
+        return;
+    }
+    say(title);
+    while !work() {
+        recover(title);
+    }
+    mark(id);
+}
+
+LinuxInstall() i32 {
+    // Checking permissions for "myself"
+    dint {
+        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
+    }
+
+    // ALLO!!!
+    visible_print("Welcome To The Abyssal Linux Installer!");
+    printf("Type 'quit' at any question to stop.\n");
+
+    if !exists("/sys/firmware/efi") {
+        DiagLogger("Not booted in UEFI mode. Enable UEFI in firmware settings and boot the ISO again.", LogLevel->ERROR);
+        return 1;
+    }
+
+    // omg you remembered your wifi password? NO WAY?!?!?
+    connect_network();
+    install();
+    return 0;
+}
+
+connect_network() void {
+    say("Checking connectivity");
+    while !online() {
+        // broke alert?
+        printf("No network connection. Plug in a cable, or pick a WiFi network.\n\n");
+        run_command("nmcli device wifi list --rescan yes");
+        str ssid = ask("\nWiFi name (Enter to check again, 'shell' for a shell): ");
+        if ssid == "shell" {
+            run_command("bash");
+        } else if ssid != "" {
+            env("ABX_SSID", ssid);
+            if !ok("nmcli --ask device wifi connect \"$ABX_SSID\"") {
+                DiagLogger("Could not connect. Check the name and password.", LogLevel->WARN);
+            }
+        }
+    }
+    printf("Connected!\n");
+}
+
+install() void {
+    prepare_disks();
+
+    if !exists("/run/abyssal-install/audio") {
+        // wanna hear cats meowing?
+        bool wanted = yesno("Install audio (PipeWire)?", true);
+        set_audio(wanted);
+    }
+
+    step("base", "Installing the base system", &step_base);
+    step("audio", "Installing audio", &step_audio);
+    step("fstab", "Writing fstab", &step_fstab);
+    step("pacman", "Configuring pacman", &step_pacman);
+    step("vulkan", "Installing Vulkan drivers", &step_vulkan);
+    step("hostname", "Naming this computer", &step_hostname);
+    step("timezone", "Setting the timezone", &step_timezone);
+    step("locale", "Setting the locale", &step_locale);
+    step("rootpw", "Setting the root password", &step_rootpw);
+    step("users", "Creating user accounts", &step_users);
+    step("services", "Enabling services", &step_services);
+    step("branding", "Copying Abyssal files", &step_branding);
+    step("grub", "Installing the bootloader", &step_grub);
+    mark("complete");
+
+    say("Done! Reboot when ready.");
+    if ok("lspci 2>/dev/null | grep -Eqi '(vga|3d|display).*nvidia'") {
+        printf("NVIDIA GPU detected. After rebooting, run: sudo abyxstall nvidia\n");
+    }
+    // I might swerve bend dat corner WOOOOOHHH
+}
+
+set_audio(bool wanted) void {
+    while !write_file("/run/abyssal-install/audio", wanted ? "y" : "n") {
+        recover("saving the audio choice");
+    }
+}
+
+audio_wanted() bool {
+    return capture("cat /run/abyssal-install/audio 2>/dev/null") == "y";
+}
+
+prepare_disks() void {
+    if ok("mountpoint -q /mnt") {
+        check_layout();
+        say("Found an install from this session");
+        run_command("findmnt -R /mnt");
+        if marked("complete") {
+            printf("It already finished. Resuming changes nothing; reboot when ready.\n");
+        }
+        while true {
+            str a = tal(ask("[r]esume where you left off, [s]tart over, or [q]uit: "));
+            if a == "r" { return; }
+            if a == "q" { exit(1); }
+            if a == "s" {
+                if yesno("Unmount /mnt and pick disks again?", false) {
+                    attempt("umount -R /mnt", "unmounting /mnt (is a shell still open inside it?)");
+                    break;
+                }
+            }
+        }
+    }
+
+    say("Choosing disks");
+    while !choose_disks() {
+        printf("\nLet's go through the disks again.\n");
+    }
+}
+
+check_layout() void {
+    bool same = exists("/run/abyssal-install/mounts") && ok("mountpoint -q /mnt/boot/efi")
+        && ok("test \"$(findmnt -Rrn -o TARGET,SOURCE,UUID,ID /mnt)\" = \"$(cat /run/abyssal-install/mounts)\"");
+    if !same {
+        DiagLogger("Something else is mounted at /mnt, or the mounts changed.", LogLevel->ERROR);
+        printf("Inspect with: findmnt -R /mnt\nUnmount with: sudo umount -R /mnt\n");
+        exit(1);
+    }
+}
+
+choose_disks() bool {
+    printf("\n");
+    run_command("lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS");
+    printf("\nType 'back' at a disk question to return here.\n");
+    str mode = tal(ask("[w]ipe a whole disk, or use [e]xisting partitions: "));
+    if mode == "w" { return wipe_disk(); }
+    if mode == "e" { return existing_partitions(); }
+    printf("Please type w or e.\n");
+    return false;
+}
+
+starts_with(str s, str prefix) bool {
+    if strlen(s) < strlen(prefix) { return false; }
+    i64 i = 0;
+    while i < strlen(prefix) {
+        if s[i] != prefix[i] { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+dev(str name) str {
+    if name == "" || starts_with(name, "/dev/") { return name; }
+    return "/dev/" + name;
+}
+
+block_type(str path) str {
+    env("ABX_DEV", path);
+    return capture("lsblk -dno TYPE \"$ABX_DEV\" 2>/dev/null");
+}
+
+check_idle(str target) bool {
+    // DO NOT DISABLE UNRELATED BLOCK DEVICES!
+    env("ABX_DEV", target);
+    if capture("lsblk -nro MOUNTPOINTS \"$ABX_DEV\" | grep -vx '\\[SWAP\\]' | tr -d '[:space:]'") != "" {
+        printf("%s has mounted filesystems (is it the live USB?).\n", target);
+        return false;
+    }
+    str swaps = capture("lsblk -nrpo NAME,TYPE \"$ABX_DEV\" | awk '$2==\"part\" {print $1}' | while read -r p; do swapon --noheadings --raw --show=NAME | grep -Fx \"$p\"; done");
+    if swaps != "" {
+        printf("Active swap:\n%s\n", swaps);
+        if !yesno("Turn it off for this install?", false) { return false; }
+        env("ABX_SWAPS", swaps);
+        if !ok("printf '%s\\n' \"$ABX_SWAPS\" | xargs -r -n1 swapoff") { return false; }
+    }
+    if capture("lsblk -nro MOUNTPOINTS \"$ABX_DEV\" | tr -d '[:space:]'") != "" {
+        printf("%s is still in use.\n", target);
+        return false;
+    }
+    return true;
+}
+
+is_number(str s) bool {
+    i64 n = strlen(s);
+    if n == 0 || n > 6 { return false; }
+    if n > 1 && s[0] == '0' { return false; }
+    i64 i = 0;
+    while i < n {
+        u8 c = (u8)s[i];
+        if c < 48 || c > 57 { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+ask_size(str prompt, bool zero_ok) str {
+    while true {
+        str a = ask(prompt);
+        if a == "back" { return a; }
+        if is_number(a) && (zero_ok || a != "0") { return a; }
+        printf(zero_ok ? "Whole numbers only.\n" : "Whole numbers only, at least 1.\n");
+    }
+    return "back";
+}
+
+digit(i64 n) str {
+    if n == 1 { return "1"; }
+    if n == 2 { return "2"; }
+    if n == 3 { return "3"; }
+    return "4";
+}
+
+wipe_disk() bool {
+    str disk;
+    while true {
+        disk = ask("Disk to wipe (e.g. sda or nvme0n1): ");
+        if disk == "back" { return false; }
+        disk = dev(disk);
+        if block_type(disk) != "disk" {
+            printf("That is not a whole disk. Pick one marked 'disk' above.\n");
+        } else if check_idle(disk) {
+            break;
+        }
+    }
+
+    str boot_s = ask_size("EFI size in GiB (1 is plenty): ", false);
+    if boot_s == "back" { return false; }
+    str swap_s = ask_size("Swap size in GiB (0 = none): ", true);
+    if swap_s == "back" { return false; }
+    str root_s = ask_size("Root size in GiB (0 = all remaining space, no separate home): ", true);
+    if root_s == "back" { return false; }
+    bool has_home = false;
+    str home_s = "0";
+    if root_s != "0" {
+        has_home = yesno("Separate /home?", false);
+        if has_home {
+            home_s = ask_size("Home size in GiB (0 = all remaining space): ", true);
+            if home_s == "back" { return false; }
+        }
+    }
+
+    str p = disk;
+    u8 last = (u8)disk[strlen(disk) - 1];
+    if last >= 48 && last <= 57 { p = disk + "p"; }
+
+    i64 n = 1;
+    str layout = "label: gpt\nsize=" + boot_s + "GiB, type=U\n";
+    str boot_p = p + digit(n);
+    n += 1;
+    str swap_p = "";
+    str home_p = "";
+    if swap_s != "0" {
+        layout += "size=" + swap_s + "GiB, type=S\n";
+        swap_p = p + digit(n);
+        n += 1;
+    }
+    layout += root_s != "0" ? "size=" + root_s + "GiB, type=L\n" : "type=L\n";
+    str root_p = p + digit(n);
+    n += 1;
+    if has_home {
+        layout += home_s != "0" ? "size=" + home_s + "GiB, type=L\n" : "type=L\n";
+        home_p = p + digit(n);
+    }
+
+    env("ABX_DEV", disk);
+    env("ABX_LAYOUT", layout);
+    if !ok("printf '%s' \"$ABX_LAYOUT\" | sfdisk --no-act \"$ABX_DEV\"") {
+        DiagLogger("Those sizes do not fit on this disk.", LogLevel->WARN);
+        return false;
+    }
+
+    printf("\nEVERYTHING on %s will be erased.\n", disk);
+    while true {
+        str again = ask("Type the disk name again to confirm: ");
+        if again == "back" { return false; }
+        if dev(again) == disk { break; }
+        printf("That does not match %s. Try again, or type 'back'.\n", disk);
+    }
+
+    env("ABX_DEV", disk);
+    if !ok("printf '%s' \"$ABX_LAYOUT\" | sfdisk --wipe always --wipe-partitions always \"$ABX_DEV\" && udevadm settle") {
+        DiagLogger("Partitioning failed.", LogLevel->ERROR);
+        return false;
+    }
+    return format_and_mount(boot_p, root_p, home_p, swap_p, true, true);
+}
+
+ask_partition(str prompt, bool optional, str taken) str {
+    while true {
+        str a = ask(prompt);
+        if a == "back" { return a; }
+        if a == "" && optional { return a; }
+        str part = dev(a);
+        env("ABX_PART", part);
+        env("ABX_TAKEN", taken);
+        if block_type(part) != "part" {
+            printf("That is not a partition.\n");
+        } else if ok("case \"$ABX_TAKEN\" in *\" $ABX_PART \"*) true;; *) false;; esac") {
+            printf("%s was already chosen.\n", part);
+        } else if check_idle(part) {
+            return part;
+        }
+    }
+    return "back";
+}
+
+existing_partitions() bool {
+    str taken = " ";
+    str boot_p = ask_partition("EFI partition: ", false, taken);
+    if boot_p == "back" { return false; }
+    taken += boot_p + " ";
+    str root_p = ask_partition("Root partition: ", false, taken);
+    if root_p == "back" { return false; }
+    taken += root_p + " ";
+    str home_p = ask_partition("Home partition (Enter = none): ", true, taken);
+    if home_p == "back" { return false; }
+    taken += home_p + " ";
+    str swap_p = ask_partition("Swap partition (Enter = none): ", true, taken);
+    if swap_p == "back" { return false; }
+
+    bool fmt_boot = yesno("Format EFI? Say n if another OS boots from it.", false);
+    bool fmt_home = false;
+    if home_p != "" {
+        fmt_home = yesno("Format home? n keeps your files.", false);
+    }
+    printf("\nRoot (%s) will be erased. Swap, if given, will be reformatted.\n", root_p);
+    if ask("Type 'yes' to continue: ") != "yes" { return false; }
+    return format_and_mount(boot_p, root_p, home_p, swap_p, fmt_boot, fmt_home);
+}
+
+format_and_mount(str boot_p, str root_p, str home_p, str swap_p, bool fmt_boot, bool fmt_home) bool {
+    env("ABX_BOOT", boot_p);
+    env("ABX_ROOT", root_p);
+    env("ABX_HOME", home_p);
+    env("ABX_SWAP", swap_p);
+
+    bool good = !fmt_boot || ok("mkfs.fat -F32 \"$ABX_BOOT\"");
+    good = good && ok("mkfs.ext4 -F \"$ABX_ROOT\"");
+    if home_p != "" && fmt_home {
+        good = good && ok("mkfs.ext4 -F \"$ABX_HOME\"");
+    }
+    good = good && ok("mount \"$ABX_ROOT\" /mnt");
+    good = good && ok("mount --mkdir \"$ABX_BOOT\" /mnt/boot/efi");
+    if home_p != "" {
+        good = good && ok("mount --mkdir \"$ABX_HOME\" /mnt/home");
+    }
+    good = good && ok("rm -rf /run/abyssal-install && install -d -m700 /run/abyssal-install && : > /run/abyssal-install/swap");
+    if swap_p != "" {
+        good = good && ok("mkswap \"$ABX_SWAP\" && blkid -p -s UUID -o value \"$ABX_SWAP\" > /run/abyssal-install/swap");
+    }
+    good = good && ok("findmnt -Rrn -o TARGET,SOURCE,UUID,ID /mnt > /run/abyssal-install/mounts");
+
+    if !good {
+        DiagLogger("Formatting or mounting failed (see above).", LogLevel->ERROR);
+        run_command("mountpoint -q /mnt && umount -R /mnt");
+    }
+    return good;
+}
+
+step_fstab() bool {
+    check_layout();
+    return ok(`
+        tmp=$(mktemp /mnt/etc/fstab.XXXXXX) || exit 1
+        trap 'rm -f -- "$tmp"' EXIT
+        all=$(fstabgen -U /mnt) || exit 1
+        printf '%s\n' "$all" | awk '$3 != "swap"' > "$tmp"
+        awk '$2=="/" {root++} $2=="/boot/efi" {efi++} END {exit !(root==1 && efi==1)}' "$tmp" || { echo "missing or duplicate root/EFI entry"; exit 1; }
+        if [ -s /run/abyssal-install/swap ]; then
+            printf 'UUID=%s none swap defaults 0 0\n' "$(cat /run/abyssal-install/swap)" >> "$tmp"
+        fi
+        chmod 644 "$tmp" && mv "$tmp" /mnt/etc/fstab
+    `);
+}
+
+pacman_install(bool bootstrap, str packages) bool {
+    check_layout();
+    run_command("pgrep -x pacman >/dev/null || rm -f /mnt/var/lib/pacman/db.lck");
+    env("ABX_PREFIX", bootstrap ? "" : "/mnt");
+    str work = capture("mktemp -d \"$ABX_PREFIX/etc/pacman.d/abyssal.XXXXXXXX\"");
+    if work == "" { return false; }
+    env("ABX_WORK", work);
+
+    bool good = ok(`
+        awk '
+            /^[[:space:]]*Server[[:space:]]*=/ && !seen[$0]++ {
+                if ($0 ~ /:\/\/mirrors[.]rit[.]edu[\/ :]/) rit=$0
+                else { print; count++ }
+            }
+            END { if (!count && rit) print rit }
+        ' "$ABX_PREFIX/etc/pacman.d/mirrorlist" > "$ABX_WORK/base"
+        [ -s "$ABX_WORK/base" ] || { echo "No enabled Artix mirrors"; exit 1; }
+        list=${ABX_WORK#"$ABX_PREFIX"}/mirrorlist
+        sed -E "s|^Include[[:space:]]*=[[:space:]]*/etc/pacman.d/mirrorlist[[:space:]]*$|Include = $list|; s/^ParallelDownloads.*/ParallelDownloads = 4/" \
+            "$ABX_PREFIX/etc/pacman.conf" > "$ABX_WORK/pacman.conf"
+    `);
+
+    str run = bootstrap
+        ? "basestrap -C \"$ABX_WORK/pacman.conf\" /mnt --needed " + packages
+        : "artix-chroot /mnt pacman --config \"${ABX_WORK#/mnt}/pacman.conf\" -Syu --needed --noconfirm " + packages;
+
+    bool installed = false;
+    if good {
+        i64 tries = 0;
+        while tries < 3 && !installed {
+            env("ABX_TRY", tries == 0 ? "0" : (tries == 1 ? "1" : "2"));
+            run_command("n=$(wc -l < \"$ABX_WORK/base\"); s=$((ABX_TRY % n)); { tail -n +$((s + 1)) \"$ABX_WORK/base\"; head -n $s \"$ABX_WORK/base\"; } > \"$ABX_WORK/mirrorlist\"");
+            installed = ok("export LC_ALL=C; { " + run + " 2>&1; echo $? > \"$ABX_WORK/rc\"; } | tee \"$ABX_WORK/log\"; exit \"$(cat \"$ABX_WORK/rc\")\"");
+            tries += 1;
+            if !installed {
+                if !ok("grep -Eiq 'failed (retrieving file|to retrieve|to synchronize)|operation too slow|timed out|could not resolve host' \"$ABX_WORK/log\"") {
+                    break;
+                }
+                if tries < 3 {
+                    printf("Download failed. Retrying with the next mirror...\n");
+                    run_command("sleep 2");
+                }
+            }
+        }
+    }
+
+    run_command("rm -rf -- \"$ABX_WORK\"");
+    return installed;
+}
+
+step_base() bool {
+    return pacman_install(true, "base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget pciutils");
+}
+
+step_audio() bool {
+    if !audio_wanted() {
+        printf("Skipped.\n");
+        return true;
+    }
+    while !pacman_install(true, "pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-openrc pipewire-pulse-openrc wireplumber-openrc") {
+        DiagLogger("Audio install failed.", LogLevel->WARN);
+        if !yesno("Try again? n continues without audio.", true) {
+            set_audio(false);
+            break;
+        }
+    }
+    return true;
+}
+
+step_vulkan() bool {
+    return pacman_install(false, "mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader vulkan-mesa-layers lib32-vulkan-mesa-layers");
+}
+
+step_pacman() bool {
+    return ok("sed -i -e 's/^#\\?ParallelDownloads.*/ParallelDownloads = 8/' -e 's/^#Color/Color/' /mnt/etc/pacman.conf")
+        && ok("grep -q '^ILoveCandy' /mnt/etc/pacman.conf || sed -i '/^Color/a ILoveCandy' /mnt/etc/pacman.conf")
+        && ok("grep -q '^\\[lib32\\]' /mnt/etc/pacman.conf || printf '\\n[lib32]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> /mnt/etc/pacman.conf");
+}
+
+ask_name(str prompt) str {
+    while true {
+        str name = tal(ask(prompt));
+        // (wada fak is a valid name?) trick question, NO ONE KNOWS!
+        if valid_name(name) && strlen(name) <= 32 && name[strlen(name) - 1] != '-' {
+            return name;
+        }
+        printf("Start with a letter, use only a-z, 0-9 and -, don't end with -, 32 max.\n");
+    }
+    return "";
+}
+
+step_hostname() bool {
+    env("ABX_HOST", ask_name("Hostname (will be forced lowercase): "));
+    return ok("echo \"$ABX_HOST\" > /mnt/etc/hostname")
+        && ok("echo \"hostname=\\\"$ABX_HOST\\\"\" > /mnt/etc/conf.d/hostname")
+        && ok("sed -i '/^127\\.0\\.1\\.1[[:space:]]/d' /mnt/etc/hosts && echo \"127.0.1.1 $ABX_HOST\" >> /mnt/etc/hosts");
+}
+
+step_timezone() bool {
+    str guess = capture("curl -fsS --max-time 5 https://ipapi.co/timezone 2>/dev/null");
+    //                                          ^ if this mofo 429s ONE MORE TIME. We ask.
+    env("ABX_TZ", guess);
+    if !valid_zone() { guess = "UTC"; }
+    while true {
+        str zone = ask("Timezone, like Europe/Brussels [" + guess + "]: ");
+        env("ABX_TZ", zone == "" ? guess : zone);
+        if valid_zone() { break; }
+        printf("No such timezone. Names are case-sensitive (Area/City).\n");
+    }
+    return ok("artix-chroot /mnt ln -sf \"/usr/share/zoneinfo/$ABX_TZ\" /etc/localtime && artix-chroot /mnt hwclock --systohc");
+}
+
+valid_zone() bool {
+    return ok("case \"$ABX_TZ\" in ''|/*|*..*|*[!A-Za-z0-9_+/-]*) exit 1;; esac; test -f \"/mnt/usr/share/zoneinfo/$ABX_TZ\"");
+}
+
+step_locale() bool {
+    while true {
+        str loc = ask("Locale [en_US.UTF-8]: ");
+        env("ABX_LOCALE", loc == "" ? "en_US.UTF-8" : loc);
+        if ok("case \"$ABX_LOCALE\" in *[!A-Za-z0-9_.@-]*) exit 1;; esac; grep -qE \"^#?$ABX_LOCALE UTF-8\" /mnt/etc/locale.gen") {
+            break;
+        }
+        printf("Not found, try again.\n");
+    }
+    return ok("sed -i \"s/^#\\($ABX_LOCALE UTF-8\\)/\\1/\" /mnt/etc/locale.gen && artix-chroot /mnt locale-gen && echo \"LANG=$ABX_LOCALE\" > /mnt/etc/locale.conf");
+}
+
+step_rootpw() bool {
+    return ok("artix-chroot /mnt passwd");
+}
+
+step_users() bool {
+    if !ok("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel") {
+        return false;
+    }
+
+    // MEK USER!
+    while true {
+        str username = ask_name("Username (will be forced lowercase): ");
+        if create_user(username) {
+            // why so many users?
+            if !yesno("Add another user?", false) { break; }
+        }
+    }
+    return true;
+}
+
+create_user(str username) bool {
+    env("ABX_USER", username);
+    if ok("artix-chroot /mnt id -u \"$ABX_USER\" >/dev/null 2>&1") {
+        if !ok("test \"$(artix-chroot /mnt id -u \"$ABX_USER\")\" -ge 1000 && test \"$ABX_USER\" != nobody") {
+            printf("%s is a system account. Pick another name.\n", username);
+            return false;
+        }
+        printf("%s already exists, setting its password.\n", username);
+    } else if !ok("artix-chroot /mnt useradd -mG wheel,audio,video -s /bin/bash \"$ABX_USER\"") {
+        DiagLogger("Could not create that user. Try another name.", LogLevel->WARN);
+        return false;
+    }
+
+    while !ok("artix-chroot /mnt passwd \"$ABX_USER\"") {
+        recover("setting the password for " + username);
+    }
+
+    if audio_wanted() {
+        if !ok("artix-chroot /mnt sh -c 'd=/home/$1/.config/rc/runlevels/default; mkdir -p \"$d\" || exit 1; r=0; for s in dbus pipewire pipewire-pulse wireplumber; do if [ -e \"/etc/user/init.d/$s\" ]; then ln -sf \"/etc/user/init.d/$s\" \"$d/$s\" || r=1; else echo \"missing user service $s\"; r=1; fi; done; chown -R \"$1:\" \"/home/$1/.config\"; exit $r' sh \"$ABX_USER\"") {
+            DiagLogger("Audio services not fully enabled. Continuing.", LogLevel->WARN);
+        }
+    }
+    return true;
+}
+
+step_services() bool {
+    // stop rc from talking trash when something is already enabled.
+    return ok("for s in elogind:boot dbus:default NetworkManager:default; do n=${s%:*}; l=${s#*:}; [ -e \"/mnt/etc/runlevels/$l/$n\" ] || artix-chroot /mnt rc-update add \"$n\" \"$l\" || exit 1; done");
+}
+
+step_branding() bool {
+    return ok("for f in etc/pacman.d/hooks/abyssal-restrap.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p \"/mnt/$(dirname $f)\" && cp -a \"/$f\" \"/mnt/$(dirname $f)/\" || exit 1; done")
+        && ok("install -Dm755 /usr/local/bin/abyxstall /mnt/usr/local/bin/abyxstall && install -Dm644 /etc/os-release /mnt/etc/os-release && : > /mnt/etc/abyssal-installed");
+}
+
+step_grub() bool {
+    return ok("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub")
+        && ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal")
+        && ok("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg");
+}
+
+strap_nvidia() i32 {
+    // HERE WE GO. NVIDIA Garbage!!!
+
+    bool is_root = false;
+    dint { is_root = geteuid() == 0; }
+    if !is_root {
+        return ok("command -v sudo >/dev/null && exec sudo -E /usr/local/bin/abyxstall nvidia") ? 0 : 1;
+    }
+
+    str real_user = environment("SUDO_USER");
+    if real_user == "" || real_user == "root" {
+        real_user = capture("logname 2>/dev/null");
+    }
+    if real_user == "root" { real_user = ""; }
+    env("ABX_USER", real_user);
+
+    if !ok("command -v pacman >/dev/null && command -v lspci >/dev/null") {
+        DiagLogger("Need pacman and lspci (install pciutils), then run this again.", LogLevel->ERROR);
+        return 1;
+    }
+
+    say("Detecting NVIDIA hardware");
+    str gpu = capture("lspci -nn | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -i NVIDIA | head -n 1");
+    if gpu == "" {
+        printf("No NVIDIA GPU was found. Nothing to install.\n");
+        return 0;
+    }
+    env("ABX_GPU", gpu);
+    str family = capture("printf '%s' \"$ABX_GPU\" | grep -oE '\\b(GB|AD|GA|TU|GV|GP|GM|GK|GF)[[:xdigit:]]+' | head -n 1 | cut -c1-2");
+    printf("Detected GPU: %s\n", gpu);
+
+    str label;
+    str tier = "open";
+    if family == "GB" { label = "Blackwell (RTX 50xx)"; }
+    else if family == "AD" { label = "Ada (RTX 40xx)"; }
+    else if family == "GA" { label = "Ampere (RTX 30xx)"; }
+    else if family == "TU" { label = "Turing (RTX 20xx / GTX 16xx)"; }
+    else if family == "GV" { label = "Volta (Titan V)"; tier = "580xx"; }
+    else if family == "GP" { label = "Pascal (GTX 10xx)"; tier = "580xx"; }
+    else if family == "GM" { label = "Maxwell (GTX 9xx / GTX 750)"; tier = "580xx"; }
+    else if family == "GK" { label = "Kepler (GTX 600 / GTX 700)"; tier = "470xx"; }
+    else if family == "GF" { label = "Fermi (GTX 400 / GTX 500)"; tier = "390xx"; }
+    else {
+        DiagLogger("Could not identify the chip family. No driver was installed.", LogLevel->ERROR);
+        return 1;
+    }
+
+    bool laptop = false;
+    if family == "GA" || family == "TU" {
+        laptop = yesno("Ampere/Turing laptop with problems on the open driver? Use the legacy 580xx branch instead?", false);
+        if laptop { tier = "580xx"; }
+    }
+
+    printf("\nFamily : %s (%s)\nDriver : %s\n", family, label, tier);
+    if tier == "470xx" {
+        DiagLogger("The Kepler 470xx branch is legacy and marked unsupported.", LogLevel->WARN);
+    } else if tier == "390xx" {
+        DiagLogger("The Fermi 390xx branch is very old and may not build with current kernels.", LogLevel->WARN);
+    } else if tier == "580xx" {
+        DiagLogger("580xx is a legacy proprietary branch, for older GPUs and some laptops.", LogLevel->WARN);
+    }
+
+    if tier != "open" && (real_user == "" || !ok("command -v sudo >/dev/null")) {
+        DiagLogger("This driver is built from the AUR. Run with sudo from your normal user account.", LogLevel->ERROR);
+        return 1;
+    }
+    if !yesno("Install this driver?", false) {
+        printf("Cancelled. Nothing was installed.\n");
+        return 0;
+    }
+
+    say("Updating and installing build prerequisites");
+    attempt("pacman -Syu --needed --noconfirm linux-headers base-devel git", "system update");
+
+    str package = "nvidia-open-dkms";
+    say("Installing the driver");
+    if tier == "open" {
+        attempt("pacman -S --needed --noconfirm nvidia-open-dkms nvidia-utils lib32-nvidia-utils opencl-nvidia lib32-opencl-nvidia libglvnd lib32-libglvnd nvidia-settings egl-wayland vulkan-icd-loader lib32-vulkan-icd-loader", "driver install");
+    } else {
+        package = "nvidia-" + tier + "-dkms";
+        str helper = aur_helper();
+        str list = "nvidia-" + tier + "-dkms nvidia-" + tier + "-utils lib32-nvidia-" + tier + "-utils nvidia-" + tier + "-settings";
+        if tier != "390xx" { list += " opencl-nvidia-" + tier; }
+        if tier == "470xx" { list += " lib32-opencl-nvidia-470xx"; }
+        attempt("sudo -u \"$ABX_USER\" " + helper + " -S --needed --noconfirm " + list, "AUR driver build");
+        attempt("pacman -S --needed --noconfirm libglvnd lib32-libglvnd egl-wayland vulkan-icd-loader lib32-vulkan-icd-loader", "graphics libraries");
+    }
+
+    say("Configuring");
+    if laptop {
+        attempt("install -d -m755 /etc/modprobe.d && echo 'options nvidia NVreg_EnableGpuFirmware=0' > /etc/modprobe.d/nvidia-laptop.conf", "disabling GSP firmware");
+    }
+    nvidia_hook(package);
+    attempt(`
+        conf=/etc/mkinitcpio.conf
+        [ -f "$conf" ] || { echo "$conf was not found"; exit 1; }
+        if grep -q '^MODULES=' "$conf"; then
+            grep -m1 '^MODULES=' "$conf" | grep -Eq '(^|[[:space:](])nvidia([[:space:])]|$)' ||
+                sed -i '/^MODULES=/ s/)/ nvidia nvidia_modeset nvidia_uvm nvidia_drm)/' "$conf"
+        else
+            printf '\nMODULES=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >> "$conf"
+        fi
+    `, "editing mkinitcpio.conf");
+    attempt(`
+        g=/etc/default/grub
+        [ -f "$g" ] || { echo "$g not found, skipping GRUB"; exit 0; }
+        if ! grep -qF 'nvidia-drm.modeset=1' "$g"; then
+            if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "$g"; then
+                sed -i -E '/^GRUB_CMDLINE_LINUX_DEFAULT=/ s/"$/ nvidia-drm.modeset=1"/' "$g"
+            else
+                echo 'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet nvidia-drm.modeset=1"' >> "$g"
+            fi
+        fi
+        if command -v grub-mkconfig >/dev/null && [ -d /boot/grub ]; then
+            grub-mkconfig -o /boot/grub/grub.cfg
+        fi
+    `, "GRUB configuration");
+    while !write_file("/usr/local/bin/prime-run", "#!/usr/bin/env bash\nexec env __NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only \"$@\"\n") {
+        recover("writing prime-run");
+    }
+    attempt("chmod 755 /usr/local/bin/prime-run", "making prime-run executable");
+    attempt("mkinitcpio -P", "rebuilding the initramfs");
+    if !ok("pacman -S --needed --noconfirm nvtop") {
+        DiagLogger("Optional nvtop did not install. The driver is fine.", LogLevel->WARN);
+    }
+
+    visible_print("NVIDIA setup complete. REBOOT to activate!");
+    printf("Use: prime-run <application> on Optimus laptops\n");
+    return 0;
+    // And that was your daily dose of the nvidia driver installer!
+}
+
+aur_helper() str {
+    // Aur. Malware simulator!!
+    if ok("command -v paru >/dev/null") { return "paru"; }
+    if ok("command -v yay >/dev/null") { return "yay"; }
+
+    say("Building yay from the AUR");
+    attempt("pacman -S --needed --noconfirm go", "installing go");
+    attempt(`
+        dir=$(mktemp -d -t abyssal-yay.XXXXXX) || exit 1
+        trap 'rm -rf -- "$dir"' EXIT
+        chown "$ABX_USER:$(id -gn "$ABX_USER")" "$dir" &&
+        sudo -u "$ABX_USER" git clone --depth 1 https://aur.archlinux.org/yay.git "$dir/yay" &&
+        sudo -u "$ABX_USER" sh -c 'cd "$1" && makepkg --noconfirm --clean --cleanbuild' _ "$dir/yay" &&
+        pacman -U --noconfirm "$dir"/yay/yay-[0-9]*.pkg.tar.zst
+    `, "building yay");
+    return "yay";
+}
+
+nvidia_hook(str package) void {
+    // The hook for nvidia. Don't know what you are expecting...
+    str hook = "[Trigger]\nOperation=Install\nOperation=Upgrade\nOperation=Remove\nType=Package\nTarget=" + package
+        + "\nTarget=linux\nTarget=linux-lts\nTarget=linux-zen\nTarget=linux-hardened\n\n[Action]\nDescription=Rebuild initramfs after NVIDIA driver/kernel update\nDepends=mkinitcpio\nWhen=PostTransaction\nExec=/usr/bin/mkinitcpio -P\n";
+    attempt("install -d -m755 /etc/pacman.d/hooks", "creating the hooks folder");
+    while !write_file("/etc/pacman.d/hooks/nvidia.hook", hook) {
+        recover("writing the pacman hook");
+    }
+}
+
+streq(str a, str b) bool {
+    // string comparison function by indexxing the string ripped straight from C.
+    i32 i = 0;
+
+    while (a[i] != '\0' && b[i] != '\0') {
+        if (a[i] != b[i]) {
+            return false;
+        }
+
+        i+=1;
+    }
+
+    return a[i] == b[i];
 }
 
 valid_name(str s) bool {
+    // Like I said, WHAT IS A VALID NAME?
     if s == NULL || s[0] == '\0' { return false; }
     i64 i = 0;
     while s[i] != '\0' {
@@ -203,25 +1048,13 @@ valid_name(str s) bool {
     return true;
 }
 
-wifi_connected() bool {
-    return run_command(
-        "nmcli -t -f TYPE,STATE device status | grep -q '^wifi:connected$'"
-    ) == 0;
-}
-
-run_cmd(str command, str errormessage) void {
-    i64 ERRORED = run_command(command);
-
-    if ERRORED != 0 {
-        printf(errormessage);
-        exit(1);
-    }
-}
-
 run_command(str cmd) i64 {
+    // Runs commands
     if cmd == NULL {
         return -1;
     }
+
+    fflush(stdout);
 
     i32 status = system(cmd);
 
@@ -236,7 +1069,13 @@ run_command(str cmd) i64 {
     return -2;
 }
 
+ok(str cmd) bool {
+    // ok. :skull:
+    return run_command(cmd) == 0;
+}
+
 wait(i64 millis) void {
+    // YOU SHALL NOT PASS! (for "millis" amount of time.)
     if millis <= 0 {
         return;
     }
@@ -252,11 +1091,15 @@ wait(i64 millis) void {
 }
 
 TestFunc(i32 argc, str* argv) i32 {
+    // Throwaway function to use on my main setup to just test if this compiles as a whole.
     visible_print("Welcome to the Abyssal Linux Installer!");
+    printf(streq("test", "stest") ? "true\n" : "false\n");
+    printf(streq("test", "test") ? "true\n" : "false\n");
     return 0;
 }
 
 input(str prompt) str {
+    // The most useful part of this script. The input function!
     if prompt != NULL {
         fputs(prompt, stdout);
         fflush(stdout);
@@ -274,6 +1117,11 @@ input(str prompt) str {
         }
 
         i32 ch = fgetc(stdin);
+        if ch == -1 {
+            free(buf);
+            printf("\nInput closed. Exiting.\n");
+            exit(1);
+        }
 
         while ch != -1 && ch != '\n' {
             if size + 1 >= cap {
@@ -301,69 +1149,34 @@ input(str prompt) str {
     return out;
 }
 
-LinuxInstall(i32 argc, str* argv) i32 {
-    // Disk cleanup belongs to the selected target. Mirror changes are per transaction.
-    dint {
-        if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
-    }
-
-    visible_print("Welcome To The Abyssal Linux Installer!");
-
-    printf("\nChecking connectivity...\n");
-    fflush(stdout);
-
-    if !online() {
-        printf("No network connection. Plug in a cable, or connect to WiFi.\n\n");
-        fflush(stdout);
-        run_cmd("nmcli device wifi list; read -r -p 'WiFi name: ' WIFI_SSID && nmcli --ask device wifi connect \"$WIFI_SSID\"", "\nFailed to connect. Exiting.\n");
-
-        if !online() {
-            printf("Still not connected. Exiting the installer!\n");
-            return 1;
-        }
-    }
-
-    printf("Connected!\n");
-    install();
-    return 0;
-}
-
-configure_pacman() void {
-    printf("Configuring pacman...\n");
-    fflush(stdout);
-    run_cmd("sed -i -e 's/^#\\?ParallelDownloads.*/ParallelDownloads = 8/' -e 's/^#Color/Color/' /mnt/etc/pacman.conf", "\nPacman config failed.\n");
-    run_cmd("grep -q '^ILoveCandy' /mnt/etc/pacman.conf || sed -i '/^Color/a ILoveCandy' /mnt/etc/pacman.conf", "\nPacman config failed.\n");
-    run_cmd("grep -q '^\\[lib32\\]' /mnt/etc/pacman.conf || printf '\\n[lib32]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> /mnt/etc/pacman.conf", "\nEnabling lib32 failed.\n");
-}
-
-install_vulkan() void {
-    printf("Installing Vulkan drivers...\n");
-    fflush(stdout);
-    run_cmd("/usr/local/bin/abyssal-packages target mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader vulkan-mesa-layers lib32-vulkan-mesa-layers", "\nVulkan install failed. Leave /mnt mounted and rerun sudo abyxstall to resume.\n");
-}
-
+// exitED status
 wifexited(i32 s) bool {
     return (s & 0x7f) == 0;
 }
 
+// exit status
 wexitstatus(i32 s) i32 {
     return (s >> 8) & 0xff;
 }
 
+// print Error edition (stderr)
 eprint(str s) void {
     if s != NULL {
         fputs(s, stderr);
     }
 }
 
+// escape char func
 ansi(str s) void {
     printf("\x1b[%s", s);
 }
 
+// escape char func part 2
 esc(str s) void {
     printf("\x1b%s", s);
 }
 
+// ascii utils
 clear() void { ansi("3J"); ansi("2J"); home(); }
 home()  void { ansi("H");  }
 reset() void { ansi("0m"); }
