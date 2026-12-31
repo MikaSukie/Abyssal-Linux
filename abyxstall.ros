@@ -767,7 +767,7 @@ pacman_install(bool bootstrap, str packages) bool {
 }
 
 step_base() bool {
-    return pacman_install(true, "base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget pciutils btrfs-progs");
+    return pacman_install(true, "base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget pciutils btrfs-progs artools-base");
 }
 
 step_audio() bool {

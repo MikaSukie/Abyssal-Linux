@@ -10,7 +10,7 @@ tree=$(cd "$(dirname "$0")/../../../.." && pwd)
 die() { echo "abyssal: $*" >&2; exit 1; }
 chr() { ABYSSAL_IN_BUILD=1 artix-chroot "$@"; }
 
-kernel() { # root, name
+kernel() {
     install -Dm644 "$1/boot/vmlinuz-linux" "$disk/boot/abyssal/$2/vmlinuz"
     install -Dm644 "$1/boot/initramfs-linux.img" "$disk/boot/abyssal/$2/initramfs.img"
 }
