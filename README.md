@@ -29,7 +29,7 @@ The official repository for Abyssal Linux.</br>
 > [!IMPORTANT]
 > UNLESS YOU HAVE A SEPARATE PARTITION FOR '/home/' you may leave the home partition selector empty/none.</br>
 
- - 12 The installer is automated from here (INCLUDING NVIDIA Driver installation + pacman hook.)</br>
+ - 12 After answering if you want pipewire, the installer is automated from here (INCLUDING NVIDIA Driver installation + pacman hook.)</br>
 > [!WARNING]
 > MAY ASK YOU WHETHER THE HOST IS A LAPTOP OR NOT (Driver differences!)
 
