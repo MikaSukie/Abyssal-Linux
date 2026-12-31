@@ -5,7 +5,7 @@ The official repository for Abyssal Linux.</br>
 
 # Installation:</br>
  - 1 Download the latest ISO from the releases tab</br>
- - 2 flash it into a INSTALLATION MEDIUM (disk) or copy the iso onto a MEDIUM (disk) with ventoy installed.</br></br>
+ - 2 flash it into a INSTALLATION MEDIUM (disk) or copy the iso onto a MEDIUM (disk) with ventoy installed.</br>
  - 3 Plug in the INSTALLATION MEDIA (disk) into the PC that will have the OS installed</br>
  - 4 Open your boot menu, select the INSTALLATION MEDIA (disk) and boot into it (MAKE SURE IT IS BOOTING IN UEFI MODE!)</br>
  - 5 Select your timezone in the GRUB bootloader</br>
@@ -17,7 +17,7 @@ The official repository for Abyssal Linux.</br>
  - 9 Run "sudo abyxstall" (This will be the installer)</br>
  - 10 Connecting you to a network will be on this step (the first step)</br>
  - 11 In partitioning, if you want to wipe a parent drive, select "w", if you formatted a disk yourself and want to use those existing partitions, select "e"</br>
-## When typing disk names you may write them in the format /dev/DEVICE or just DEVICENAME "/dev/" is optional.</br></br>
+## When typing disk names you may write them in the format /dev/DEVICE or just DEVICENAME "/dev/" is optional.</br>
 ## UNLESS YOU HAVE A SEPARATE PARTITION FOR '/home/' you may leave the home partition selector empty/none.</br>
  - 12 The installer is automated from here (INCLUDING NVIDIA Driver installation + pacman hook.)</br>
 ## MAY ASK YOU WHETHER THE HOST IS A LAPTOP OR NOT (Driver differences!)
