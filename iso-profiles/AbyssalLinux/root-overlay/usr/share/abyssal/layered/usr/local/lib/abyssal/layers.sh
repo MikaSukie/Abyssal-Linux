@@ -4,12 +4,13 @@ disk=${ABYSSAL_DISK:-/run/abyssal/disk}
 a=$disk/abyssal
 build=${ABYSSAL_BUILD:-/run/abyssal/build}
 src=${ABYSSAL_SRC:-}
+esp=${ABYSSAL_ESP:-/boot/efi}
 tree=$(cd "$(dirname "$0")/../../../.." && pwd)
 
 die() { echo "abyssal: $*" >&2; exit 1; }
 chr() { ABYSSAL_IN_BUILD=1 artix-chroot "$@"; }
 
-kernel() {
+kernel() { # root, name
     install -Dm644 "$1/boot/vmlinuz-linux" "$disk/boot/abyssal/$2/vmlinuz"
     install -Dm644 "$1/boot/initramfs-linux.img" "$disk/boot/abyssal/$2/initramfs.img"
 }
@@ -20,20 +21,26 @@ entry() {
 }
 
 grubcfg() {
-    local uuid id b cmdline cfg=$disk/boot/grub/grub.cfg
+    local uuid esp_uuid id b cmdline cfg=$disk/boot/grub/grub.cfg
     uuid=$(findmnt -no UUID "$disk")
     [ -n "$uuid" ] || die "no UUID for $disk"
+    esp_uuid=$(findmnt -no UUID "$esp")
+    [ -n "$esp_uuid" ] || die "EFI partition is not mounted at $esp"
     mkdir -p "$disk/boot/grub"
     {
-        cat <<'HEAD'
+        cat <<HEAD
 insmod part_gpt
 insmod ext2
-load_env
-set default="${saved_entry}"
-if [ "${next_entry}" ]; then
-  set default="${next_entry}"
+insmod btrfs
+insmod fat
+search --no-floppy --fs-uuid --set=esp $esp_uuid
+set envfile=(\$esp)/abyssal/grubenv
+load_env --file \$envfile
+set default="\${saved_entry}"
+if [ "\${next_entry}" ]; then
+  set default="\${next_entry}"
   set next_entry=
-  save_env next_entry
+  save_env --file \$envfile next_entry
 fi
 set timeout=5
 HEAD
@@ -53,7 +60,7 @@ HEAD
 
 cleanup() { umount -R "$build" 2>/dev/null || true; }
 
-rebuild() { # base number
+rebuild() {
     local base=$1 id g pkgs cfg svc lvl
     [ -d "$a/base/$base" ] || die "no base $base"
     id=$(date +%Y%m%d-%H%M%S); g=$a/gen/$id
@@ -90,7 +97,7 @@ rebuild() { # base number
     echo "Built generation $id on base $base."
 }
 
-next_boot() { grub-editenv "$disk/boot/grub/grubenv" set "next_entry=abyssal-$(cat "$a/latest")"; }
+next_boot() { grub-editenv "$esp/abyssal/grubenv" set "next_entry=abyssal-$(cat "$a/latest")"; }
 
 update() {
     local old new
@@ -111,6 +118,7 @@ update() {
 
 finalize() {
     local t=$a/base/1 id
+    esp=${ABYSSAL_ESP:-$disk/boot/efi}
     cp -a "$tree/." "$t/"
     chmod 755 "$t"/usr/local/lib/abyssal/* "$t/etc/local.d/abyssal-good.start" "$t/etc/initcpio/hooks/abyssal" "$t/etc/initcpio/install/abyssal"
     if [ -d "$t/var/lib/pacman" ]; then
@@ -128,9 +136,9 @@ finalize() {
     kernel "$t" base-1
     src=$t; rebuild 1
     id=$(cat "$a/latest")
-    mkdir -p "$disk/boot/grub"
-    [ -f "$disk/boot/grub/grubenv" ] || grub-editenv "$disk/boot/grub/grubenv" create
-    grub-editenv "$disk/boot/grub/grubenv" set "saved_entry=abyssal-$id"
+    mkdir -p "$esp/abyssal"
+    [ -f "$esp/abyssal/grubenv" ] || grub-editenv "$esp/abyssal/grubenv" create
+    grub-editenv "$esp/abyssal/grubenv" set "saved_entry=abyssal-$id"
 }
 
 ((EUID == 0)) || [ -n "${ABYSSAL_TEST:-}" ] || die "run as root"

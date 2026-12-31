@@ -30,6 +30,7 @@ rootfs:
     - pipewire-pulse
     - pipewire-alsa
     - wireplumber
+    - btrfs-progs
   packages-init:
     openrc:
       - metalog-openrc

@@ -1,6 +1,7 @@
 #!/bin/bash
 build() {
     add_module overlay
+    add_module btrfs
     add_runscript
 }
 help() { echo "Boots an Abyssal base plus generation layer."; }

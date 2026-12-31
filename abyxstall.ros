@@ -382,6 +382,7 @@ step_layers() bool {
 }
 
 install(bool want_layered) void {
+    env("ABX_FS", want_layered ? "btrfs" : "ext4");
     prepare_disks();
     if want_layered {
         while !write_file("/run/abyssal-install/layered", "y") {
@@ -675,7 +676,7 @@ format_and_mount(str boot_p, str root_p, str home_p, str swap_p, bool fmt_boot, 
     env("ABX_SWAP", swap_p);
 
     bool good = !fmt_boot || ok("mkfs.fat -F32 \"$ABX_BOOT\"");
-    good = good && ok("mkfs.ext4 -F \"$ABX_ROOT\"");
+    good = good && ok("if [ \"$ABX_FS\" = btrfs ]; then mkfs.btrfs -f \"$ABX_ROOT\"; else mkfs.ext4 -F \"$ABX_ROOT\"; fi");
     if home_p != "" && fmt_home {
         good = good && ok("mkfs.ext4 -F \"$ABX_HOME\"");
     }
@@ -766,7 +767,7 @@ pacman_install(bool bootstrap, str packages) bool {
 }
 
 step_base() bool {
-    return pacman_install(true, "base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget pciutils");
+    return pacman_install(true, "base base-devel openrc elogind-openrc linux linux-headers linux-firmware amd-ucode intel-ucode nano sudo grub efibootmgr os-prober networkmanager networkmanager-openrc dbus-openrc fastfetch git wget pciutils btrfs-progs");
 }
 
 step_audio() bool {
