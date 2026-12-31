@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -n "$ABYSSAL_IN_BUILD" ] && exit 0
+mountpoint -q /run/abyssal/disk || exit 0
+echo "This system is layered. Add packages to /etc/abyssal/packages, then: sudo abyxstall rebuild"
+echo "To upgrade everything: sudo abyxstall update"
+exit 1

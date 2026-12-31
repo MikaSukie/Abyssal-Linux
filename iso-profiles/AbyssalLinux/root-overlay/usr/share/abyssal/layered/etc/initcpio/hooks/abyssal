@@ -1,0 +1,21 @@
+#!/usr/bin/ash
+run_hook() {
+    [ -n "$abyssal_gen" ] && mount_handler=abyssal_mount
+}
+
+abyssal_mount() {
+    local new="$1" disk=/run/abyssal/disk dev g base up work d
+    dev=$(resolve_device "$root") || launch_interactive_shell
+    mkdir -p $disk && mount -o rw "$dev" $disk || launch_interactive_shell
+    g=$disk/abyssal/gen/$abyssal_gen
+    base=$disk/abyssal/base/$(cat $g/base)
+    up=$g/upper work=$g/work
+    if [ "$abyssal_mode" = base ]; then
+        mkdir -p /run/abyssal/tmp && mount -t tmpfs tmpfs /run/abyssal/tmp
+        up=/run/abyssal/tmp/up work=/run/abyssal/tmp/work
+        mkdir -p $up $work
+    fi
+    mount -t overlay overlay -o "lowerdir=$base,upperdir=$up,workdir=$work" "$new" || launch_interactive_shell
+    for d in home var root; do mount --bind $disk/abyssal/state/$d "$new/$d"; done
+    mount --bind $disk/boot "$new/boot"
+}

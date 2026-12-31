@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Checking for a layered system...
+When = PreTransaction
+Exec = /usr/local/lib/abyssal/guard
+AbortOnFail

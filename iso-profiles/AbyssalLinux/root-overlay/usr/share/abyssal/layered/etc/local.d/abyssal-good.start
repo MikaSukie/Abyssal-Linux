@@ -1,0 +1,4 @@
+#!/bin/sh
+grep -qw abyssal_mode=base /proc/cmdline && exit 0
+id=$(sed -n 's/.*abyssal_gen=\([^ ]*\).*/\1/p' /proc/cmdline)
+[ -n "$id" ] && grub-editenv /boot/grub/grubenv set "saved_entry=abyssal-$id"
