@@ -854,9 +854,24 @@ step_branding() bool {
 }
 
 step_grub() bool {
-    return ok("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub")
-        && ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal")
-        && ok("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg");
+    // Rewritten Grub entry generation since bare metal couldn't detect the previous implementation
+    if !ok("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub") {
+        return false;
+    }
+
+    if !ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal") {
+        DiagLogger("UEFI NVRAM registration failed. Trying the fallback EFI loader.", LogLevel->WARN);
+
+        if !ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal --no-nvram --removable") {
+            return false;
+        }
+    }
+
+    if !ok("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg") {
+        return false;
+    }
+
+    return ok("test -s /mnt/boot/grub/grub.cfg");
 }
 
 strap_nvidia() i32 {
