@@ -146,7 +146,7 @@ LinuxMain(i32 argc, str* argv) i32 {
         dint { command = (str) argv[1]; }
     }
 
-    // pacman hook. quiet, no banner, no questions.
+    // pacman SHHHH edition
     if command == "restrap" {
         return restrap();
     }
