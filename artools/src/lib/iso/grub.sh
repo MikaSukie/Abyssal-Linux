@@ -16,6 +16,8 @@ prepare_grub(){
 
     cp "${livecfg}"/cfg/*.cfg "${grub}"
 
+    sed -i 's|/themes/artix/|/themes/abyssal/|' "${grub}"/variable.cfg
+
     cp "${lib}/${platform}"/* "${grub}/${platform}"
 
     msg2 "Building %s ..." "${img}"
