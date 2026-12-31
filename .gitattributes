@@ -1,0 +1,3 @@
+*.sh linguist-detectable=false
+*.ampl linguist-detectable=false
+*.css linguist-detectable=false
