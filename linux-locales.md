@@ -6,7 +6,7 @@
 > Locale identifiers generally follow `language_TERRITORY` conventions.
 > Some entries have modifiers, such as `sr_RS@latin` or `ca_ES@valencia`.
 > `C.UTF-8` is a useful UTF-8-capable fallback locale.
-> For the authoritative list on a specific machine, inspect `/etc/locale.gen`
+> For the authoritative list on your specific machine, inspect `/etc/locale.gen`
 > and the installed glibc locale data.
 
 <details>
