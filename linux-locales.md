@@ -6,8 +6,6 @@
 > Locale identifiers generally follow `language_TERRITORY` conventions.
 > Some entries have modifiers, such as `sr_RS@latin` or `ca_ES@valencia`.
 > `C.UTF-8` is a useful UTF-8-capable fallback locale.
-> The list is a reference inventory, not a guarantee that every entry is
-> enabled or installed on every Artix system.
 > For the authoritative list on a specific machine, inspect `/etc/locale.gen`
 > and the installed glibc locale data.
 
