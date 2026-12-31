@@ -153,15 +153,23 @@ LinuxMain(i32 argc, str* argv) i32 {
     if command == "nvidia" {
         return strap_nvidia();
     }
-    if argc > 1 {
-        printf("Usage:\n  sudo abyxstall          install Abyssal (from the live ISO)\n  sudo abyxstall nvidia   set up NVIDIA drivers (installed system)\n  sudo abyxstall restrap  restore Abyssal branding\n");
+    if command == "rebuild" || command == "update" {
+        env("ABX_CMD", command);
+        return ok("exec bash /usr/local/lib/abyssal/layers.sh \"$ABX_CMD\"") ? 0 : 1;
+    }
+    if command == "migrate" {
+        // shows what a rebuild copies (it copies nothing)
+        return ok("exec bash /usr/local/lib/abyssal/migrate.sh / /run/abyssal/preview") ? 0 : 1;
+    }
+    if argc > 1 && command != "layered" {
+        printf("Usage:\n  sudo abyxstall          install Abyssal (from the live ISO)\n  sudo abyxstall nvidia   set up NVIDIA drivers (installed system)\n  sudo abyxstall restrap  restore Abyssal branding\n  sudo abyxstall layered  install with an immutable base (experimental)\n  sudo abyxstall rebuild  new generation from /etc/abyssal\n  sudo abyxstall update   upgrade a copy of the base, then rebuild\n  sudo abyxstall migrate  show what a rebuild copies over\n");
         return command == "help" || command == "--help" ? 0 : 1;
     }
     if exists("/etc/abyssal-installed") {
         printf("Abyssal is already installed here.\nNVIDIA setup: sudo abyxstall nvidia\n");
         return 0;
     }
-    return LinuxInstall();
+    return LinuxInstall(command == "layered");
 }
 
 restrap() i32 {
@@ -308,7 +316,7 @@ step(str id, str title, fn() bool work) void {
     mark(id);
 }
 
-LinuxInstall() i32 {
+LinuxInstall(bool want_layered) i32 {
     // Checking permissions for "myself"
     dint {
         if geteuid() != 0 { printf("Please run with sudo\n"); exit(1); }
@@ -325,7 +333,7 @@ LinuxInstall() i32 {
 
     // omg you remembered your wifi password? NO WAY?!?!?
     connect_network();
-    install();
+    install(want_layered);
     return 0;
 }
 
@@ -348,8 +356,39 @@ connect_network() void {
     printf("Connected!\n");
 }
 
-install() void {
+layered() bool {
+    return exists("/run/abyssal-install/layered");
+}
+
+// The layered install builds into base 1
+prepare_layout() void {
+    env("ABX_T", layered() ? "/mnt/abyssal/base/1" : "/mnt");
+    if !layered() { return; }
+    attempt(`
+        set -e
+        t=$ABX_T s=/mnt/abyssal/state
+        mkdir -p "$t" "$s/home" "$s/root" "$t/home" "$t/root"
+        mountpoint -q "$t" || mount --bind "$t" "$t"
+        home=$s/home
+        if mountpoint -q /mnt/home; then home=/mnt/home; fi
+        mountpoint -q "$t/home" || mount --bind "$home" "$t/home"
+        mountpoint -q "$t/root" || mount --bind "$s/root" "$t/root"
+        findmnt -Rrn -o TARGET,SOURCE,UUID,ID /mnt > /run/abyssal-install/mounts
+    `, "preparing the layered directories");
+}
+
+step_layers() bool {
+    return ok("ABYSSAL_DISK=/mnt bash \"${ABX_LAYERS:-/usr/share/abyssal/layered/usr/local/lib/abyssal/layers.sh}\" finalize");
+}
+
+install(bool want_layered) void {
     prepare_disks();
+    if want_layered {
+        while !write_file("/run/abyssal-install/layered", "y") {
+            recover("saving the layout choice");
+        }
+    }
+    prepare_layout();
 
     if !exists("/run/abyssal-install/audio") {
         // wanna hear cats meowing?
@@ -369,6 +408,9 @@ install() void {
     step("users", "Creating user accounts", &step_users);
     step("services", "Enabling services", &step_services);
     step("branding", "Copying Abyssal files", &step_branding);
+    if layered() {
+        step("layers", "Building the first generation", &step_layers);
+    }
     step("grub", "Installing the bootloader", &step_grub);
     mark("complete");
 
@@ -658,22 +700,25 @@ format_and_mount(str boot_p, str root_p, str home_p, str swap_p, bool fmt_boot, 
 step_fstab() bool {
     check_layout();
     return ok(`
-        tmp=$(mktemp /mnt/etc/fstab.XXXXXX) || exit 1
+        tmp=$(mktemp "$ABX_T/etc/fstab.XXXXXX") || exit 1
         trap 'rm -f -- "$tmp"' EXIT
         all=$(fstabgen -U /mnt) || exit 1
-        printf '%s\n' "$all" | awk '$3 != "swap"' > "$tmp"
+        printf '%s\n' "$all" | awk '$3 != "swap" && $2 !~ /^\/abyssal/' > "$tmp"
         awk '$2=="/" {root++} $2=="/boot/efi" {efi++} END {exit !(root==1 && efi==1)}' "$tmp" || { echo "missing or duplicate root/EFI entry"; exit 1; }
+        if [ -e /run/abyssal-install/layered ]; then
+            sed -i '/^[^#][^[:space:]]*[[:space:]][[:space:]]*\/[[:space:]]/d' "$tmp"
+        fi
         if [ -s /run/abyssal-install/swap ]; then
             printf 'UUID=%s none swap defaults 0 0\n' "$(cat /run/abyssal-install/swap)" >> "$tmp"
         fi
-        chmod 644 "$tmp" && mv "$tmp" /mnt/etc/fstab
+        chmod 644 "$tmp" && mv "$tmp" "$ABX_T/etc/fstab"
     `);
 }
 
 pacman_install(bool bootstrap, str packages) bool {
     check_layout();
     run_command("pgrep -x pacman >/dev/null || rm -f /mnt/var/lib/pacman/db.lck");
-    env("ABX_PREFIX", bootstrap ? "" : "/mnt");
+    env("ABX_PREFIX", bootstrap ? "" : environment("ABX_T"));
     str work = capture("mktemp -d \"$ABX_PREFIX/etc/pacman.d/abyssal.XXXXXXXX\"");
     if work == "" { return false; }
     env("ABX_WORK", work);
@@ -693,8 +738,8 @@ pacman_install(bool bootstrap, str packages) bool {
     `);
 
     str run = bootstrap
-        ? "basestrap -C \"$ABX_WORK/pacman.conf\" /mnt --needed " + packages
-        : "artix-chroot /mnt pacman --config \"${ABX_WORK#/mnt}/pacman.conf\" -Syu --needed --noconfirm " + packages;
+        ? "basestrap -C \"$ABX_WORK/pacman.conf\" \"$ABX_T\" --needed " + packages
+        : "artix-chroot \"$ABX_T\" pacman --config \"${ABX_WORK#\"$ABX_T\"}/pacman.conf\" -Syu --needed --noconfirm " + packages;
 
     bool installed = false;
     if good {
@@ -740,13 +785,14 @@ step_audio() bool {
 }
 
 step_vulkan() bool {
+    // step on vulkan
     return pacman_install(false, "mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon vulkan-intel lib32-vulkan-intel vulkan-icd-loader lib32-vulkan-icd-loader vulkan-mesa-layers lib32-vulkan-mesa-layers");
 }
 
 step_pacman() bool {
-    return ok("sed -i -e 's/^#\\?ParallelDownloads.*/ParallelDownloads = 8/' -e 's/^#Color/Color/' /mnt/etc/pacman.conf")
-        && ok("grep -q '^ILoveCandy' /mnt/etc/pacman.conf || sed -i '/^Color/a ILoveCandy' /mnt/etc/pacman.conf")
-        && ok("grep -q '^\\[lib32\\]' /mnt/etc/pacman.conf || printf '\\n[lib32]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> /mnt/etc/pacman.conf");
+    return ok("sed -i -e 's/^#\\?ParallelDownloads.*/ParallelDownloads = 8/' -e 's/^#Color/Color/' \"$ABX_T\"/etc/pacman.conf")
+        && ok("grep -q '^ILoveCandy' \"$ABX_T\"/etc/pacman.conf || sed -i '/^Color/a ILoveCandy' \"$ABX_T\"/etc/pacman.conf")
+        && ok("grep -q '^\\[lib32\\]' \"$ABX_T\"/etc/pacman.conf || printf '\\n[lib32]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$ABX_T\"/etc/pacman.conf");
 }
 
 ask_name(str prompt) str {
@@ -763,14 +809,14 @@ ask_name(str prompt) str {
 
 step_hostname() bool {
     env("ABX_HOST", ask_name("Hostname (will be forced lowercase): "));
-    return ok("echo \"$ABX_HOST\" > /mnt/etc/hostname")
-        && ok("echo \"hostname=\\\"$ABX_HOST\\\"\" > /mnt/etc/conf.d/hostname")
-        && ok("sed -i '/^127\\.0\\.1\\.1[[:space:]]/d' /mnt/etc/hosts && echo \"127.0.1.1 $ABX_HOST\" >> /mnt/etc/hosts");
+    return ok("echo \"$ABX_HOST\" > \"$ABX_T\"/etc/hostname")
+        && ok("echo \"hostname=\\\"$ABX_HOST\\\"\" > \"$ABX_T\"/etc/conf.d/hostname")
+        && ok("sed -i '/^127\\.0\\.1\\.1[[:space:]]/d' \"$ABX_T\"/etc/hosts && echo \"127.0.1.1 $ABX_HOST\" >> \"$ABX_T\"/etc/hosts");
 }
 
 step_timezone() bool {
     str guess = capture("curl -fsS --max-time 5 https://ipapi.co/timezone 2>/dev/null");
-    //                                          ^ if this mofo 429s ONE MORE TIME. We ask.
+    //                                          ^ if this mofo 429s ONE MORE TIME. We give up and ask the user (yes you. fuck you *wink*).
     env("ABX_TZ", guess);
     if !valid_zone() { guess = "UTC"; }
     while true {
@@ -779,31 +825,31 @@ step_timezone() bool {
         if valid_zone() { break; }
         printf("No such timezone. Names are case-sensitive (Area/City).\n");
     }
-    return ok("artix-chroot /mnt ln -sf \"/usr/share/zoneinfo/$ABX_TZ\" /etc/localtime && artix-chroot /mnt hwclock --systohc");
+    return ok("artix-chroot \"$ABX_T\" ln -sf \"/usr/share/zoneinfo/$ABX_TZ\" /etc/localtime && artix-chroot \"$ABX_T\" hwclock --systohc");
 }
 
 valid_zone() bool {
-    return ok("case \"$ABX_TZ\" in ''|/*|*..*|*[!A-Za-z0-9_+/-]*) exit 1;; esac; test -f \"/mnt/usr/share/zoneinfo/$ABX_TZ\"");
+    return ok("case \"$ABX_TZ\" in ''|/*|*..*|*[!A-Za-z0-9_+/-]*) exit 1;; esac; test -f \"$ABX_T/usr/share/zoneinfo/$ABX_TZ\"");
 }
 
 step_locale() bool {
     while true {
         str loc = ask("Locale [en_US.UTF-8]: ");
         env("ABX_LOCALE", loc == "" ? "en_US.UTF-8" : loc);
-        if ok("case \"$ABX_LOCALE\" in *[!A-Za-z0-9_.@-]*) exit 1;; esac; grep -qE \"^#?$ABX_LOCALE UTF-8\" /mnt/etc/locale.gen") {
+        if ok("case \"$ABX_LOCALE\" in *[!A-Za-z0-9_.@-]*) exit 1;; esac; grep -qE \"^#?$ABX_LOCALE UTF-8\" \"$ABX_T\"/etc/locale.gen") {
             break;
         }
         printf("Not found, try again.\n");
     }
-    return ok("sed -i \"s/^#\\($ABX_LOCALE UTF-8\\)/\\1/\" /mnt/etc/locale.gen && artix-chroot /mnt locale-gen && echo \"LANG=$ABX_LOCALE\" > /mnt/etc/locale.conf");
+    return ok("sed -i \"s/^#\\($ABX_LOCALE UTF-8\\)/\\1/\" \"$ABX_T\"/etc/locale.gen && artix-chroot \"$ABX_T\" locale-gen && echo \"LANG=$ABX_LOCALE\" > \"$ABX_T\"/etc/locale.conf");
 }
 
 step_rootpw() bool {
-    return ok("artix-chroot /mnt passwd");
+    return ok("artix-chroot \"$ABX_T\" passwd");
 }
 
 step_users() bool {
-    if !ok("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel") {
+    if !ok("echo '%wheel ALL=(ALL:ALL) ALL' > \"$ABX_T\"/etc/sudoers.d/10-wheel && chmod 440 \"$ABX_T\"/etc/sudoers.d/10-wheel") {
         return false;
     }
 
@@ -820,23 +866,23 @@ step_users() bool {
 
 create_user(str username) bool {
     env("ABX_USER", username);
-    if ok("artix-chroot /mnt id -u \"$ABX_USER\" >/dev/null 2>&1") {
-        if !ok("test \"$(artix-chroot /mnt id -u \"$ABX_USER\")\" -ge 1000 && test \"$ABX_USER\" != nobody") {
+    if ok("artix-chroot \"$ABX_T\" id -u \"$ABX_USER\" >/dev/null 2>&1") {
+        if !ok("test \"$(artix-chroot \"$ABX_T\" id -u \"$ABX_USER\")\" -ge 1000 && test \"$ABX_USER\" != nobody") {
             printf("%s is a system account. Pick another name.\n", username);
             return false;
         }
         printf("%s already exists, setting its password.\n", username);
-    } else if !ok("artix-chroot /mnt useradd -mG wheel,audio,video -s /bin/bash \"$ABX_USER\"") {
+    } else if !ok("artix-chroot \"$ABX_T\" useradd -mG wheel,audio,video -s /bin/bash \"$ABX_USER\"") {
         DiagLogger("Could not create that user. Try another name.", LogLevel->WARN);
         return false;
     }
 
-    while !ok("artix-chroot /mnt passwd \"$ABX_USER\"") {
+    while !ok("artix-chroot \"$ABX_T\" passwd \"$ABX_USER\"") {
         recover("setting the password for " + username);
     }
 
     if audio_wanted() {
-        if !ok("artix-chroot /mnt sh -c 'd=/home/$1/.config/rc/runlevels/default; mkdir -p \"$d\" || exit 1; r=0; for s in dbus pipewire pipewire-pulse wireplumber; do if [ -e \"/etc/user/init.d/$s\" ]; then ln -sf \"/etc/user/init.d/$s\" \"$d/$s\" || r=1; else echo \"missing user service $s\"; r=1; fi; done; chown -R \"$1:\" \"/home/$1/.config\"; exit $r' sh \"$ABX_USER\"") {
+        if !ok("artix-chroot \"$ABX_T\" sh -c 'd=/home/$1/.config/rc/runlevels/default; mkdir -p \"$d\" || exit 1; r=0; for s in dbus pipewire pipewire-pulse wireplumber; do if [ -e \"/etc/user/init.d/$s\" ]; then ln -sf \"/etc/user/init.d/$s\" \"$d/$s\" || r=1; else echo \"missing user service $s\"; r=1; fi; done; chown -R \"$1:\" \"/home/$1/.config\"; exit $r' sh \"$ABX_USER\"") {
             DiagLogger("Audio services not fully enabled. Continuing.", LogLevel->WARN);
         }
     }
@@ -845,33 +891,45 @@ create_user(str username) bool {
 
 step_services() bool {
     // stop rc from talking trash when something is already enabled.
-    return ok("for s in elogind:boot dbus:default NetworkManager:default; do n=${s%:*}; l=${s#*:}; [ -e \"/mnt/etc/runlevels/$l/$n\" ] || artix-chroot /mnt rc-update add \"$n\" \"$l\" || exit 1; done");
+    return ok("for s in elogind:boot dbus:default NetworkManager:default; do n=${s%:*}; l=${s#*:}; [ -e \"$ABX_T/etc/runlevels/$l/$n\" ] || artix-chroot \"$ABX_T\" rc-update add \"$n\" \"$l\" || exit 1; done");
 }
 
 step_branding() bool {
-    return ok("for f in etc/pacman.d/hooks/abyssal-restrap.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p \"/mnt/$(dirname $f)\" && cp -a \"/$f\" \"/mnt/$(dirname $f)/\" || exit 1; done")
-        && ok("install -Dm755 /usr/local/bin/abyxstall /mnt/usr/local/bin/abyxstall && install -Dm644 /etc/os-release /mnt/etc/os-release && : > /mnt/etc/abyssal-installed");
+    return ok("for f in etc/pacman.d/hooks/abyssal-restrap.hook usr/share/abyssal usr/share/grub/themes/abyssal etc/xdg/fastfetch; do mkdir -p \"$ABX_T/$(dirname $f)\" && cp -a \"/$f\" \"$ABX_T/$(dirname $f)/\" || exit 1; done")
+        && ok("install -Dm755 /usr/local/bin/abyxstall \"$ABX_T\"/usr/local/bin/abyxstall && install -Dm644 /etc/os-release \"$ABX_T\"/etc/os-release && : > \"$ABX_T\"/etc/abyssal-installed");
+}
+
+layered_grub() bool {
+    return ok(`
+        set -e
+        mountpoint -q "$ABX_T/boot" || mount --rbind /mnt/boot "$ABX_T/boot"
+        trap 'umount -R "$ABX_T/boot"' EXIT
+        artix-chroot "$ABX_T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal ||
+            artix-chroot "$ABX_T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal --no-nvram --removable
+        test -s /mnt/boot/grub/grub.cfg
+    `);
 }
 
 step_grub() bool {
+    if layered() { return layered_grub(); }
     // Rewritten Grub entry generation since bare metal couldn't detect the previous implementation
-    if !ok("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' /mnt/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> /mnt/etc/default/grub") {
+    if !ok("sed -i -e 's|^GRUB_DISTRIBUTOR=.*|GRUB_DISTRIBUTOR=\"Abyssal\"|' -e '/^#\\?GRUB_THEME=/d' \"$ABX_T\"/etc/default/grub && echo 'GRUB_THEME=\"/usr/share/grub/themes/abyssal/theme.txt\"' >> \"$ABX_T\"/etc/default/grub") {
         return false;
     }
 
-    if !ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal") {
+    if !ok("artix-chroot \"$ABX_T\" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal") {
         DiagLogger("UEFI NVRAM registration failed. Trying the fallback EFI loader.", LogLevel->WARN);
 
-        if !ok("artix-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal --no-nvram --removable") {
+        if !ok("artix-chroot \"$ABX_T\" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Abyssal --no-nvram --removable") {
             return false;
         }
     }
 
-    if !ok("artix-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg") {
+    if !ok("artix-chroot \"$ABX_T\" grub-mkconfig -o /boot/grub/grub.cfg") {
         return false;
     }
 
-    return ok("test -s /mnt/boot/grub/grub.cfg");
+    return ok("test -s \"$ABX_T\"/boot/grub/grub.cfg");
 }
 
 strap_nvidia() i32 {
@@ -892,6 +950,11 @@ strap_nvidia() i32 {
 
     if !ok("command -v pacman >/dev/null && command -v lspci >/dev/null") {
         DiagLogger("Need pacman and lspci (install pciutils), then run this again.", LogLevel->ERROR);
+        return 1;
+    }
+
+    if exists("/usr/local/lib/abyssal/layers.sh") {
+        printf("Layered system: add linux-headers and nvidia-open-dkms to /etc/abyssal/packages, then run: sudo abyxstall rebuild\n");
         return 1;
     }
 
@@ -1035,7 +1098,7 @@ nvidia_hook(str package) void {
 }
 
 streq(str a, str b) bool {
-    // string comparison function by indexxing the string ripped straight from C.
+    // string comparison function by indexxing the string, ripped straight from C.
     i32 i = 0;
 
     while (a[i] != '\0' && b[i] != '\0') {
