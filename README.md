@@ -23,7 +23,7 @@ The official repository for Abyssal Linux.</br>
 ## MAY ASK YOU WHETHER THE HOST IS A LAPTOP OR NOT (Driver differences!)
  - 13 In the Hostname Selector type your hostname, may contain a-z and "-" (dashes)</br>
  - 14 For the timezone selector, chose your closest or matching one through this list:</br>
-   <a>https://raw.githubusercontent.com/MikaSukie/Abyssal-Linux/refs/heads/main/linux-iana-timezones.md<a></br>
+   <a>https://github.com/MikaSukie/Abyssal-Linux/blob/main/linux-iana-timezones.md<a></br>
  - 15 Locale setup, select your locales from the list of valid locales<br>
    <a>https://github.com/MikaSukie/Abyssal-Linux/raw/refs/heads/main/linux-locales.md<a>
  - 16 Configure the Root password</br>
